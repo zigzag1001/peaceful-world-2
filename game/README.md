@@ -45,9 +45,7 @@ The pause menu is the settings surface, in three tabs.
 **the field** — paint filter (painterly / soft / clear), sound, a **light** slider
 that drags the whole sky from golden hour to dusk, and look sensitivity.
 **graphics** — anti-aliasing, render resolution, wheat detail, bloom, fullscreen,
-toggles for the fps / coordinate readouts, and a temporary **streaming** panel
-(rise time, where the far edge starts sinking, and a "rebuild the field now"
-button to watch the cross-dissolve without walking).
+and toggles for the fps / coordinate readouts.
 
 The game opens **inside the field at sunset** (sun just below the horizon), with
 the wheat at its highest density and the renderer at 75 % resolution — the paint
@@ -118,10 +116,12 @@ functions, so walking back rebuilds exactly the same field. Current budget:
 ~120k clumps inside 124 m, three LOD rings (0.36 m / 0.70 m / 1.20 m spacing).
 
 Nothing switches on in one frame: every chunk carries an `aBorn` time and rises
-out of the ground over 0.55 s, and when a chunk is rebuilt for a LOD change the
-old one is kept on screen and sinks back into it over the same 0.55 s, so the two
-cross-dissolve. Static beds built once (verge tufts, roadside drifts) are stamped
-`aBorn = -1e9` so they are simply grown.
+out of the ground over 5 s (`fadeDur` on the field), and when a chunk is rebuilt
+for a LOD change the old one is kept on screen and sinks back into it over the
+same 5 s, so the two cross-dissolve. Static beds built once (verge tufts,
+roadside drifts) are stamped `aBorn = -1e9` so they are simply grown, and chunks
+primed on the loading screen are stamped the same way — otherwise the whole field
+would start invisible and take 5 s to appear.
 
 **Wind is a vertex shader.** Two travelling sine gusts plus per-blade flutter
 bend each blade by `height^1.7`. The walker pushes the wheat aside with a

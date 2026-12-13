@@ -7,6 +7,15 @@ import { makeRng } from './util.js';
 
 const CELL = 14;
 
+// debug view: one colour per LOD ring, with a checkerboard so neighbouring
+// cells inside the same ring still read as separate chunks
+const LOD_TINTS = [
+  new THREE.Color('#37c46e'),
+  new THREE.Color('#e8a72e'),
+  new THREE.Color('#d8447e'),
+];
+const TMP_TINT = new THREE.Color();
+
 function chunkSeed(cx, cz) {
   return ((cx * 73856093) ^ (cz * 19349663)) >>> 0;
 }
@@ -27,7 +36,10 @@ export class StreamingField {
     this.fadeDur = opts.fadeDur ?? 5.0;    // seconds for a chunk to rise in / dissolve out
     this.chunks = new Map();
     this.dying = [];      // chunks dissolving out after a LOD swap
+    this.pending = new Set();   // keys already queued, so one chunk is never queued twice
+    this.lodMargin = opts.lodMargin ?? 4;   // metres of hysteresis on LOD boundaries
     this.now = 0;
+    this.debugLod = false;    // paint each chunk by LOD ring
     this.queue = [];
     this.lastScan = -1;
     this.material.uniforms.uFadeStart.value = this.fadeStart;
@@ -90,10 +102,20 @@ export class StreamingField {
     mesh.frustumCulled = true;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
-    // one shared material, so each chunk writes its own dissolve time just
-    // before it is drawn (the other streams share the same shader)
+    // one shared material, so each chunk writes its own dissolve colour and
+    // LOD tint just before it is drawn (the other streams share the shader)
+    const tint = LOD_TINTS[Math.min(lod, LOD_TINTS.length - 1)];
     mesh.onBeforeRender = (renderer, scene, camera, geometry, material) => {
       material.uniforms.uDieAt.value = mesh.userData.dieAt ?? -1;
+      material.uniforms.uDebugLod.value = this.debugLod ? 1 : 0;
+      if (this.debugLod) {
+        material.uniforms.uLodTint.value.copy(tint);
+        material.uniforms.uChunkCentre.value.set(x0 + CELL / 2, z0 + CELL / 2);
+      }
+      // the material is shared by every chunk, and three only re-uploads its
+      // uniforms when this flag is set — without it all chunks draw with
+      // whichever values were uploaded last
+      material.uniformsNeedUpdate = true;
     };
     this.scene.add(mesh);
 
@@ -115,6 +137,20 @@ export class StreamingField {
     this.instances -= c.count;
   }
 
+  /** the ring a chunk should sit in, with hysteresis so it does not flip at a boundary */
+  lodForChunk(dist, currentLod) {
+    const lod = this.lodFor(dist);
+    if (currentLod < 0 || lod === currentLod) return lod;
+    const m = this.lodMargin;
+    const hi = this.lods[currentLod].maxDist;
+    const lo = currentLod > 0 ? this.lods[currentLod - 1].maxDist : -Infinity;
+    // still inside the dead band around its own boundaries: stay where it is
+    if (dist <= hi + m && dist > lo - m) return currentLod;
+    // the outermost ring also lingers a little past the draw radius
+    if (lod < 0 && dist <= this.lods[this.lods.length - 1].maxDist + m) return currentLod;
+    return lod;
+  }
+
   scan(px, pz) {
     const R = Math.ceil(this.maxRadius / CELL) + 1;
     const pcx = Math.floor(px / CELL), pcz = Math.floor(pz / CELL);
@@ -127,17 +163,22 @@ export class StreamingField {
         const key = `${cx},${cz}`;
         const ccx = cx * CELL + CELL / 2, ccz = cz * CELL + CELL / 2;
         const d = Math.hypot(ccx - px, ccz - pz);
-        const lod = this.lodFor(d);
         const existing = this.chunks.get(key);
+        const lod = this.lodForChunk(d, existing ? existing.lod : -1);
         if (lod < 0) {
           if (existing) this.removeChunk(key);
           continue;
         }
         seen.add(key);
+        // one entry per chunk: without this a stale chunk re-queues on every
+        // scan while it waits, and each duplicate tears down and rebuilds it
+        if (this.pending.has(key)) continue;
         if (!existing) {
+          this.pending.add(key);
           this.queue.push({ key, cx, cz, lod });
           queued++;
         } else if (existing.lod !== lod) {
+          this.pending.add(key);
           this.queue.push({ key, cx, cz, lod, rebuild: true });
           queued++;
         }
@@ -145,6 +186,7 @@ export class StreamingField {
     }
     // drop queued work that is no longer wanted
     this.queue = this.queue.filter((q) => seen.has(q.key));
+    this.pending = new Set(this.queue.map((q) => q.key));
     return queued;
   }
 
@@ -152,6 +194,7 @@ export class StreamingField {
     const t0 = performance.now();
     while (this.queue.length && performance.now() - t0 < budgetMs) {
       const q = this.queue.shift();
+      this.pending.delete(q.key);
       if (this.chunks.has(q.key)) this.removeChunk(q.key, true);
       // during the loading screen everything is already grown: nothing should
       // rise in the moment the player enters
@@ -168,6 +211,7 @@ export class StreamingField {
     let done = 0;
     while (this.queue.length) {
       const q = this.queue.shift();
+      this.pending.delete(q.key);
       if (this.chunks.has(q.key)) this.removeChunk(q.key, true);
       // already mature: nothing should rise in on the loading screen
       const c = this.buildChunk(q.cx, q.cz, q.lod, -1e9);
@@ -186,6 +230,7 @@ export class StreamingField {
     for (const d of this.dying) { this.scene.remove(d.mesh); d.mesh.geometry.dispose(); }
     this.dying.length = 0;
     this.queue.length = 0;
+    this.pending.clear();
     this.maxRadius = radius || this.baseRadius;
     this.fadeStart = this.maxRadius * this.fadeIn;
     this.fadeEnd = this.maxRadius * this.fadeOut;
@@ -312,10 +357,12 @@ export function createFlowerField(scene) {
     geometry: flowerGeometry(),
     material: mat,
     maxRadius: 68,
+    // the nearest boundary used to sit at 22 m, where a flower re-seeding is
+    // obvious; pushed out so the swap happens while they are still small
     lods: [
-      { maxDist: 22, spacing: 0.78 },
-      { maxDist: 44, spacing: 1.3 },
-      { maxDist: 68, spacing: 2.4 },
+      { maxDist: 34, spacing: 0.85 },
+      { maxDist: 52, spacing: 1.5 },
+      { maxDist: 68, spacing: 2.7 },
     ],
     scatter: flowerScatter,
   });

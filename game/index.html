@@ -335,7 +335,7 @@
 
 <div class="hud" id="note"></div>
 
-<div class="hud" id="debug"><span id="fpsOut"></span><span id="coordOut"></span></div>
+<div class="hud" id="debug"><span id="fpsOut"></span><span id="coordOut"></span><span id="lodOut"></span></div>
 
 <div id="pause">
   <div class="panel">
@@ -442,6 +442,14 @@
       <div class="srow">
         <label>coords</label>
         <div class="seg" id="setCoords">
+          <button data-v="on">on</button>
+          <button data-v="off" class="on">off</button>
+        </div>
+      </div>
+
+      <div class="srow">
+        <label>lod</label>
+        <div class="seg" id="setLod">
           <button data-v="on">on</button>
           <button data-v="off" class="on">off</button>
         </div>

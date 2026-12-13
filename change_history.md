@@ -43,6 +43,7 @@ committed as the baseline.
 | Look | Round stars | The night sky draws points instead of stretched dashes, and stays round when you look straight up. |
 | Look | Sharper default image | The game opens at a higher render resolution. |
 | Interface | Short-window fix | The discovery note no longer covers the movement hints on small windows. |
+| Debug | LOD visualisation | A settings toggle paints each streaming chunk by its level of detail, draws the chunk grid, and reports ring counts in the HUD. |
 
 ## Corrections made along the way
 
@@ -52,4 +53,6 @@ frame looked:
 - a duplicated boot sequence built the wheat field twice, which read as a sudden brightness jump;
 - the async loading-screen priming marked chunks as newborn, so with a long fade the field grew in after you entered instead of already being there;
 - the resolution setting was ignored at startup until the control was touched;
-- the internal debug handle could not reach the field, the flowers or the fireflies.
+- the internal debug handle could not reach the field, the flowers or the fireflies;
+- the streaming queue accepted the same chunk over and over, so a chunk near a detail boundary was torn down and rebuilt dozens of times as you walked toward it;
+- the nearest flower detail boundary sat close enough that flowers visibly re-seeded as you approached.

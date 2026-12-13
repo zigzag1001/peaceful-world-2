@@ -22,12 +22,14 @@ uniform float uFadeStart, uFadeEnd;
 uniform float uFogDensity;
 uniform float uChunkFadeDur;
 uniform float uDieAt;
+uniform vec2 uChunkCentre;
 
 varying vec3 vColor;
 varying float vH;
 varying float vFog;
 varying vec3 vViewDir;
 varying vec3 vNormalW;
+varying float vEdge;
 
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
@@ -70,6 +72,9 @@ void main() {
 
   vH = h;
   vColor = aTint;
+  // how close this blade is to the edge of its own chunk (debug grid)
+  vec2 fromCentre = abs(aPos.xz - uChunkCentre);
+  vEdge = smoothstep(5.2, 6.9, max(fromCentre.x, fromCentre.y));
 
   vec3 nrm = normalize(vec3(position.z * 0.35, 0.30, 1.0));
   nrm.xz = rot(rotA) * nrm.xz;
@@ -89,12 +94,15 @@ precision highp float;
 
 uniform vec3 uBase, uTip, uSunColor, uSunDir, uFogColor, uSkyColor;
 uniform float uBacklight, uSat, uRampA, uRampB, uLightLevel;
+uniform float uDebugLod;
+uniform vec3 uLodTint;
 
 varying vec3 vColor;
 varying float vH;
 varying float vFog;
 varying vec3 vViewDir;
 varying vec3 vNormalW;
+varying float vEdge;
 
 void main() {
   vec3 n = normalize(vNormalW);
@@ -124,6 +132,15 @@ void main() {
 
   col *= uLightLevel;
   col = mix(col, uFogColor, clamp(vFog, 0.0, 1.0));
+
+  // debug: paint the chunk by its LOD ring, shaded by height, with the chunk
+  // borders glowing so individual cells are visible. Applied after the fog so
+  // the rings keep their colour at any distance.
+  if (uDebugLod > 0.5) {
+    col = uLodTint * (0.45 + 0.85 * h);
+    col += vec3(0.9, 0.85, 0.75) * vEdge;
+  }
+
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -209,6 +226,9 @@ export function makeGrassMaterial(colors) {
       uFadeEnd: { value: 120 },
       uChunkFadeDur: { value: 0.55 },
       uDieAt: { value: -1 },
+      uDebugLod: { value: 0 },
+      uLodTint: { value: new THREE.Color(1, 1, 1) },
+      uChunkCentre: { value: new THREE.Vector2() },
       uBacklight: { value: 1.0 },
       uSat: { value: 1.10 },
       uRampA: { value: 0.0 },

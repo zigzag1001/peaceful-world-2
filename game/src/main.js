@@ -71,6 +71,7 @@ let fieldList = [];
 let lastCrop = 1;
 let showFps = false;
 let showCoords = false;
+let lodDebug = false;
 let lastTick = performance.now();
 let fpsSmooth = 60;
 let debugAcc = 0;
@@ -363,9 +364,11 @@ $('birdNow').addEventListener('click', () => {
 // ---------------------------------------------------------------- readouts
 const fpsSeg = $('setFps');
 const coordsSeg = $('setCoords');
+const lodSeg = $('setLod');
 const debugEl = $('debug');
 const fpsOutEl = $('fpsOut');
 const coordOutEl = $('coordOut');
+const lodOutEl = $('lodOut');
 
 fpsSeg.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -383,10 +386,32 @@ coordsSeg.addEventListener('click', (e) => {
   refreshDebug();
 });
 
+lodSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  lodDebug = b.dataset.v === 'on';
+  markSeg(lodSeg, lodDebug ? 'on' : 'off');
+  for (const f of fieldList) if (f) f.debugLod = lodDebug;
+  refreshDebug();
+});
+
+/** one line of ring counts per streaming field, for the debug HUD */
+function lodCounts() {
+  const parts = [];
+  for (const [name, f] of [['wheat', wheat], ['flowers', flowers]]) {
+    if (!f) continue;
+    const c = [0, 0, 0];
+    for (const [, ch] of f.chunks) if (ch.lod >= 0 && ch.lod < 3) c[ch.lod]++;
+    parts.push(`${name} ${c.join('/')} q${f.queue.length} d${f.dying.length}`);
+  }
+  return parts.join('   ');
+}
+
 function refreshDebug() {
-  debugEl.style.display = (showFps || showCoords) ? 'block' : 'none';
+  debugEl.style.display = (showFps || showCoords || lodDebug) ? 'block' : 'none';
   if (!showFps) fpsOutEl.textContent = '';
   if (!showCoords) coordOutEl.textContent = '';
+  if (!lodDebug) lodOutEl.textContent = '';
 }
 refreshDebug();
 
@@ -505,8 +530,8 @@ function tick(dt) {
 
   post.render(scene, camera, time);
 
-  // ---- fps / coords readout ----
-  if (showFps || showCoords) {
+  // ---- fps / coords / lod readout ----
+  if (showFps || showCoords || lodDebug) {
     const nowMs = performance.now();
     const rawDt = (nowMs - lastTick) / 1000;
     lastTick = nowMs;
@@ -518,6 +543,7 @@ function tick(dt) {
       if (showCoords) {
         coordOutEl.textContent = `x ${walker.position.x.toFixed(1)}  z ${walker.position.z.toFixed(1)}`;
       }
+      if (lodDebug) lodOutEl.textContent = lodCounts();
     }
   }
 

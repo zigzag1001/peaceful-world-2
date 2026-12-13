@@ -434,9 +434,13 @@ renderer.domElement.addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
+    // closing is unconditional: the browser exits pointer lock on Escape, which
+    // fires pointerlockchange just before this, so the timing guard below only
+    // applies to opening (otherwise the menu could never be closed with Esc)
+    if (paused) { setPaused(false); return; }
     // the browser also exits pointer lock on Escape; don't fight it
     if (performance.now() - lastLockChange < 350) return;
-    if (started) setPaused(!paused);
+    if (started) setPaused(true);
     return;
   }
   if (e.code === 'KeyP') {

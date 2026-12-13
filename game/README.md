@@ -30,7 +30,7 @@ need HTTP.)
 | `M` | sound on / off |
 | `R` | wander somewhere else — random teleport out in the field |
 | `H` | hide / show the control hint |
-| `Esc` | pause menu — controls, field, graphics |
+| `Esc` | pause menu — opens and closes it (controls, field, graphics) |
 
 FPS and world coordinates are off by default; turn them on under **graphics →
 fps / coords**. Backing music is picked up automatically from
@@ -48,6 +48,9 @@ that drags the whole sky from golden hour to dusk, and look sensitivity.
 toggles for the fps / coordinate readouts, and a **lod** toggle that paints each
 streaming chunk by its LOD ring (green / amber / pink) with a glowing 14 m grid
 and a HUD line of ring counts, queue length and chunks mid-dissolve.
+
+The panel footer links to the source on GitHub
+(https://github.com/zigzag1001/peaceful-world-2).
 
 The game opens **inside the field at sunset** (sun just below the horizon), with
 the wheat at its highest density and the renderer at 75 % resolution — the paint

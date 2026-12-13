@@ -241,6 +241,14 @@
     margin-top: 10px; text-align: center; font-family: Georgia, serif; font-style: italic;
     font-size: 11px; color: rgba(255, 236, 210, 0.38);
   }
+  /* sits outside .foot so it stays on short windows too */
+  .repo { margin-top: 8px; text-align: center; font-size: 12px; letter-spacing: 0.03em; }
+  .repo a {
+    color: rgba(255, 236, 210, 0.62); text-decoration: none;
+    border-bottom: 1px solid rgba(255, 226, 190, 0.28); padding-bottom: 1px;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .repo a:hover { color: #fff3e2; border-color: rgba(255, 230, 200, 0.65); }
   @media (max-height: 620px) {
     .panel { padding: 15px 22px 13px; }
     .panel-head { margin-bottom: 9px; }
@@ -466,6 +474,8 @@
 
     <button id="resume">return to the field</button>
     <div class="foot">whatever you set here, the field keeps it</div>
+    <div class="repo"><a href="https://github.com/zigzag1001/peaceful-world-2"
+      target="_blank" rel="noopener">source on github</a></div>
   </div>
 </div>
 

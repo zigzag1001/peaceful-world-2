@@ -233,6 +233,41 @@ const lookSlider = $('setLook');
 const lightLabel = $('lightLabel');
 const lookLabel = $('lookLabel');
 
+// --- temporary firefly tuning panel (field tab) -----------------------------
+// [slider, readout, formatter from slider units]
+const FF_ROWS = {
+  count: [$('ffCount'), $('ffCountV'), (v) => `${v}`],
+  size: [$('ffSize'), $('ffSizeV'), (v) => `${(v / 100).toFixed(1)}x`],
+  glow: [$('ffGlow'), $('ffGlowV'), (v) => `${(v / 100).toFixed(2)}x`],
+  twinkle: [$('ffTwinkle'), $('ffTwinkleV'), (v) => `${(v / 100).toFixed(2)}`],
+  drift: [$('ffDrift'), $('ffDriftV'), (v) => `${(v / 100).toFixed(1)}x`],
+  motes: [$('ffMotes'), $('ffMotesV'), (v) => `${v}`],
+};
+
+function fireflyUI() {
+  if (!fireflies) return;
+  const p = fireflies.params;
+  p.count = +FF_ROWS.count[0].value;
+  p.size = +FF_ROWS.size[0].value / 100;
+  p.glow = +FF_ROWS.glow[0].value / 100;
+  p.twinkle = +FF_ROWS.twinkle[0].value / 100;
+  p.drift = +FF_ROWS.drift[0].value / 100;
+  p.motes = +FF_ROWS.motes[0].value;
+  for (const k in FF_ROWS) {
+    const [el, out, fmt] = FF_ROWS[k];
+    out.textContent = fmt(+el.value);
+  }
+  fireflies.applyParams();
+}
+
+for (const k of ['size', 'glow', 'twinkle', 'drift']) {
+  FF_ROWS[k][0].addEventListener('input', fireflyUI);
+}
+// the two that move geometry: rebuild after pushing the values
+for (const k of ['count', 'motes']) {
+  FF_ROWS[k][0].addEventListener('input', () => { fireflyUI(); fireflies.rebuild(); });
+}
+
 function markSeg(seg, value) {
   for (const b of seg.querySelectorAll('button')) {
     b.classList.toggle('on', b.dataset.v === value);
@@ -263,6 +298,7 @@ function openPauseUI() {
   lightLabel.textContent = lightName();
   lookSlider.value = Math.round((walker.lookSpeed || 1) * 100);
   lookLabel.textContent = `${(walker.lookSpeed || 1).toFixed(1)}x`;
+  fireflyUI();
 }
 
 paintSeg.addEventListener('click', (e) => {

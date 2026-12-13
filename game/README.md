@@ -43,7 +43,9 @@ The pause menu is the settings surface, in three tabs.
 
 **controls** — the key list.
 **the field** — paint filter (painterly / soft / clear), sound, a **light** slider
-that drags the whole sky from golden hour to dusk, and look sensitivity.
+that drags the whole sky from golden hour to dusk, look sensitivity, and a
+temporary **fireflies** panel (count, size, glow, twinkle, drift, motes) — the
+fireflies only appear after dusk, so drag light toward the end of the slider.
 **graphics** — anti-aliasing, render resolution, wheat detail, bloom, fullscreen,
 and toggles for the fps / coordinate readouts.
 

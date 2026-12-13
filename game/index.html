@@ -258,6 +258,62 @@
     #hint { font-size: 10px; bottom: 14px; left: 14px; }
     #mood { display: none; }
   }
+
+  /* ------------------------------------------------------ type: alagard */
+  /* A 13 KB pixel blackletter, 8 px grid, full ASCII. No curly quotes,
+     middot, dash or ellipsis — the UI uses "/" instead. */
+  @font-face {
+    font-family: "Alagard";
+    src: url(assets/fonts/alagard.ttf) format("truetype");
+    font-weight: 400; font-style: normal; font-display: block;
+  }
+  :root { --font: "Alagard", Georgia, "Times New Roman", serif; }
+  body { font-family: var(--font); }
+  /* blackletter wants air, not arcade tracking: every tracked label comes
+     back to roughly a letter's width, and the smallest sizes step up so
+     the grid still resolves */
+  #loader h1 {
+    font-family: inherit; text-transform: none;
+    letter-spacing: 0.015em; font-size: clamp(34px, 7vw, 66px);
+    margin: 0 0 0.1em 0;
+  }
+  #loader .sub {
+    font-family: inherit; font-style: normal;
+    letter-spacing: 0.05em; font-size: clamp(15px, 1.8vw, 21px);
+  }
+  #status { letter-spacing: 0.14em; font-size: 12px; }
+  #enter { letter-spacing: 0.13em; font-size: 13px; }
+  .hud {
+    letter-spacing: 0.10em; font-size: 12px;
+    color: rgba(246, 227, 200, 0.80);
+    text-shadow: 0 1px 2px rgba(16, 9, 14, 0.95), 0 0 14px rgba(16, 9, 14, 0.85);
+  }
+  #note {
+    font-family: inherit; font-style: normal;
+    letter-spacing: 0.03em; font-size: clamp(16px, 1.9vw, 21px);
+  }
+  #debug {
+    font-family: var(--font); font-size: 11.5px; letter-spacing: 0.06em;
+  }
+  .panel-head h2 {
+    font-family: inherit; font-style: normal;
+    letter-spacing: 0.02em; font-size: 25px;
+  }
+  .panel-head p { letter-spacing: 0.12em; font-size: 10.5px; }
+  .section-title { letter-spacing: 0.14em; font-size: 10.5px; }
+  .tabs button { letter-spacing: 0.12em; font-size: 10.5px; }
+  .krow { font-size: 12px; letter-spacing: 0.02em; }
+  .krow .k { letter-spacing: 0.10em; font-size: 10.5px; }
+  .srow > label { letter-spacing: 0.12em; font-size: 10.5px; }
+  .seg button { letter-spacing: 0.10em; font-size: 11px; }
+  .mini { letter-spacing: 0.12em; font-size: 10.5px; }
+  .hintv { font-size: 11px; letter-spacing: 0.04em; width: 88px; white-space: nowrap; }
+  .srow > label { width: 68px; }
+  #resume { letter-spacing: 0.14em; font-size: 12px; }
+  .foot {
+    font-family: inherit; font-style: normal;
+    font-size: 12px; letter-spacing: 0.03em;
+  }
 </style>
 </head>
 <body>
@@ -267,8 +323,8 @@
 
 <div class="hud" id="hint">
   <div><b>W A S D</b> &nbsp;walk slowly</div>
-  <div><b>mouse</b> &nbsp;look &nbsp;·&nbsp; <b>shift</b> &nbsp;run &nbsp;·&nbsp; <b>C</b> &nbsp;slow</div>
-  <div><b>R</b> &nbsp;wander &nbsp;·&nbsp; <b>P</b> &nbsp;paint &nbsp;·&nbsp; <b>M</b> &nbsp;sound &nbsp;·&nbsp; <b>esc</b> &nbsp;menu</div>
+  <div><b>mouse</b> &nbsp;look &nbsp;/&nbsp; <b>shift</b> &nbsp;run &nbsp;/&nbsp; <b>C</b> &nbsp;slow</div>
+  <div><b>R</b> &nbsp;wander &nbsp;/&nbsp; <b>P</b> &nbsp;paint &nbsp;/&nbsp; <b>M</b> &nbsp;sound &nbsp;/&nbsp; <b>esc</b> &nbsp;menu</div>
 </div>
 
 <div class="hud" id="mood">

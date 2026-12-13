@@ -414,11 +414,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyP') {
     applyPaint(paintStep + 1);
-    showNote(`paint · ${PAINT_STEPS[paintStep].label}`, 2.4);
+    showNote(`paint / ${PAINT_STEPS[paintStep].label}`, 2.4);
   }
   if (e.code === 'KeyM') {
     audio.setMuted(!audio.muted);
-    showNote(audio.muted ? 'sound · off' : 'sound · on', 2.0);
+    showNote(audio.muted ? 'sound / off' : 'sound / on', 2.0);
   }
   if (e.code === 'KeyR' && started && !paused) randomTeleport();
   if (e.code === 'KeyH') hintEl.classList.toggle('dim');
@@ -547,7 +547,7 @@ boot().then(() => {
 }).catch((err) => {
   console.error(err);
   window.__bootError = String(err && err.stack || err);
-  statusEl.textContent = 'something went wrong — see console';
+  statusEl.textContent = 'something went wrong - see console';
 });
 
 window.__peaceful = {

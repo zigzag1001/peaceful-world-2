@@ -84,6 +84,7 @@ game/
     util.js           noise, fbm, path sampling, seeded RNG
   assets/houses/      house1..3.glb (optimised, see below)
   assets/ui/          loading.jpg — the blurred spawn view behind the loader
+  assets/fonts/       alagard.ttf — the pixel blackletter used by all UI text
   vendor/             three.js r169 module + GLTFLoader + BufferGeometryUtils
 ```
 
@@ -91,6 +92,20 @@ game/
 update itself — if the look changes a lot (light, wheat, trees), re-shoot it:
 open the game, hide the HUD, aim at the spawn framing (`yaw -0.09`, `pitch 0.02`),
 save a 1600×900 frame and overwrite the file.
+
+## Type
+
+All UI text is **Alagard**, a 13 KB pixel blackletter on an 8 px grid (`assets/fonts/alagard.ttf`).
+Two things it forced:
+
+- **No tracking.** Blackletter falls apart with the arcade letter-spacing the UI
+  used to carry, so every tracked label sits around 0.10–0.14em and the title is
+  0.015em with lowercase (uppercase blackletter is near-illegible at 12 px).
+- **No punctuation beyond ASCII.** The face has no `·`, `—`, `’`, `…`, so UI copy
+  uses `/` — "paint / soft", "mouse: look / shift: run".
+
+Licence: free for personal use, not OFL. Swap the file for an OFL pixel face
+(Pixelify Sans, Silkscreen) before any commercial release.
 
 ## How it is put together
 

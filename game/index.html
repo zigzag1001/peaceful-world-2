@@ -447,6 +447,26 @@
         </div>
       </div>
 
+      <div class="section-title" style="margin-top:12px">streaming
+        <span style="opacity:.5;text-transform:none;letter-spacing:0">temp — how the field arrives</span></div>
+
+      <div class="srow">
+        <label for="stRise">rise</label>
+        <input id="stRise" type="range" min="0" max="1500" step="50" value="550" />
+        <span class="hintv" id="stRiseV">0.55 s</span>
+      </div>
+      <div class="srow">
+        <label for="stInner">edge</label>
+        <input id="stInner" type="range" min="40" max="100" step="2" value="76" />
+        <span class="hintv" id="stInnerV">76 %</span>
+      </div>
+      <div class="srow">
+        <label for="stOuter">fade</label>
+        <input id="stOuter" type="range" min="45" max="105" step="1" value="96" />
+        <span class="hintv" id="stOuterV">96 %</span>
+      </div>
+      <button id="stChurn" class="mini">rebuild the field now</button>
+
       <div class="srow">
         <label>view</label>
         <div class="seg" id="setView">

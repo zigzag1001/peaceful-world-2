@@ -20,8 +20,10 @@ export class StreamingField {
     this.lods = opts.lods.map((l) => ({ ...l, baseSpacing: l.spacing }));
     this.baseRadius = opts.maxRadius;
     this.scatter = opts.scatter;      // (x, z, rng, out) => boolean
-    this.fadeStart = opts.fadeStart ?? this.maxRadius * 0.76;
-    this.fadeEnd = opts.fadeEnd ?? this.maxRadius * 0.96;
+    this.fadeIn = opts.fadeIn ?? 0.76;     // fraction of maxRadius where the edge fade starts
+    this.fadeOut = opts.fadeOut ?? 0.96;   // ... and where it is fully sunk
+    this.fadeStart = opts.fadeStart ?? this.maxRadius * this.fadeIn;
+    this.fadeEnd = opts.fadeEnd ?? this.maxRadius * this.fadeOut;
     this.fadeDur = opts.fadeDur ?? 0.55;   // seconds for a chunk to rise in / dissolve out
     this.chunks = new Map();
     this.dying = [];      // chunks dissolving out after a LOD swap
@@ -183,11 +185,33 @@ export class StreamingField {
     this.dying.length = 0;
     this.queue.length = 0;
     this.maxRadius = radius || this.baseRadius;
-    this.fadeStart = this.maxRadius * 0.78;
-    this.fadeEnd = this.maxRadius * 0.97;
+    this.fadeStart = this.maxRadius * this.fadeIn;
+    this.fadeEnd = this.maxRadius * this.fadeOut;
     this.material.uniforms.uFadeStart.value = this.fadeStart;
     this.material.uniforms.uFadeEnd.value = this.fadeEnd;
     if (doPrime) this.prime(px, pz);
+  }
+
+  /** live tuning: rise duration, and the edge fade as fractions of maxRadius */
+  setFade(dur, inner, outer) {
+    if (dur !== undefined) {
+      this.fadeDur = Math.max(0, dur);
+      this.material.uniforms.uChunkFadeDur.value = Math.max(0.001, this.fadeDur);
+    }
+    if (inner !== undefined) this.fadeIn = inner;
+    if (outer !== undefined) this.fadeOut = outer;
+    this.fadeStart = this.maxRadius * this.fadeIn;
+    this.fadeEnd = this.maxRadius * this.fadeOut;
+    this.material.uniforms.uFadeStart.value = this.fadeStart;
+    this.material.uniforms.uFadeEnd.value = this.fadeEnd;
+  }
+
+  /** rebuild every chunk in place — watch the cross-dissolve without walking */
+  churn() {
+    for (const [key, c] of this.chunks) {
+      const [cx, cz] = key.split(',').map(Number);
+      this.queue.push({ key, cx, cz, lod: c.lod, rebuild: true });
+    }
   }
 
   update(dt, time, player, speed) {
@@ -315,9 +339,5 @@ export function createFlowerField(scene) {
     ],
     scatter: flowerScatter,
   });
-  f.fadeStart = 46;
-  f.fadeEnd = 64;
-  mat.uniforms.uFadeStart.value = 46;
-  mat.uniforms.uFadeEnd.value = 64;
   return f;
 }

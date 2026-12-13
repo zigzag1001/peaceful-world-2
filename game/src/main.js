@@ -235,6 +235,34 @@ const lookSlider = $('setLook');
 const lightLabel = $('lightLabel');
 const lookLabel = $('lookLabel');
 
+// --- temporary streaming panel (graphics tab) -------------------------------
+// rise = seconds a chunk takes to grow in / dissolve out
+// edge/fade = where the far edge starts sinking, as a fraction of each field's
+// own radius, so the wheat and the flowers fade proportionally
+const stRise = $('stRise'), stRiseV = $('stRiseV');
+const stInner = $('stInner'), stInnerV = $('stInnerV');
+const stOuter = $('stOuter'), stOuterV = $('stOuterV');
+const stChurn = $('stChurn');
+
+function streamUI() {
+  const secs = +stRise.value / 1000;
+  const inner = +stInner.value / 100;
+  const outer = +stOuter.value / 100;
+  stRiseV.textContent = `${secs.toFixed(2)} s`;
+  stInnerV.textContent = `${stInner.value} %`;
+  stOuterV.textContent = `${stOuter.value} %`;
+  for (const f of fieldList) {
+    if (f && typeof f.setFade === 'function') f.setFade(secs, inner, outer);
+  }
+}
+
+for (const el of [stRise, stInner, stOuter]) el.addEventListener('input', streamUI);
+stChurn.addEventListener('click', () => {
+  for (const f of fieldList) {
+    if (f && typeof f.churn === 'function') f.churn();
+  }
+});
+
 function markSeg(seg, value) {
   for (const b of seg.querySelectorAll('button')) {
     b.classList.toggle('on', b.dataset.v === value);
@@ -265,6 +293,7 @@ function openPauseUI() {
   lightLabel.textContent = lightName();
   lookSlider.value = Math.round((walker.lookSpeed || 1) * 100);
   lookLabel.textContent = `${(walker.lookSpeed || 1).toFixed(1)}x`;
+  streamUI();
 }
 
 paintSeg.addEventListener('click', (e) => {

@@ -45,10 +45,12 @@ The pause menu is the settings surface, in three tabs.
 **the field** — paint filter (painterly / soft / clear), sound, a **light** slider
 that drags the whole sky from golden hour to dusk, and look sensitivity.
 **graphics** — anti-aliasing, render resolution, wheat detail, bloom, fullscreen,
-and toggles for the fps / coordinate readouts.
+toggles for the fps / coordinate readouts, and a temporary **streaming** panel
+(rise time, where the far edge starts sinking, and a "rebuild the field now"
+button to watch the cross-dissolve without walking).
 
 The game opens **inside the field at sunset** (sun just below the horizon), with
-the wheat at its highest density and the renderer at 50 % resolution — the paint
+the wheat at its highest density and the renderer at 75 % resolution — the paint
 filter hides the softness, and it is what makes a 250k-clump field comfortable.
 
 The light does **not** drift on its own: the sky stays exactly where you leave

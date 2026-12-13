@@ -1,5 +1,11 @@
 // Procedural evening ambience: wind, rustling grass, crickets, distant birds.
 // Everything is synthesised in the browser — no audio files.
+
+// Seconds of continuous rustling before the ear settles, and the fraction the
+// rustle drops to once it has.
+const RUSTLE_ADAPT_AFTER = 5;
+const RUSTLE_ADAPT_TO = 0.5;
+
 export class Ambience {
   constructor() {
     this.ctx = null;
@@ -25,6 +31,10 @@ export class Ambience {
     this.FADE_OUT = 8;
     this.playlist = null;
     this.queue = 0;
+    // walking through standing crop: the ear settles after a while, so the
+    // rustle drops to RUSTLE_ADAPT_TO rather than staying at full volume
+    this.rustleTime = 0;    // seconds of continuous rustling
+    this.rustleAdapt = 1;   // current gain multiplier, 1 -> RUSTLE_ADAPT_TO
     this.misses = 0;
     this.musicEndsAt = 0;
     this.musicFading = false;
@@ -321,7 +331,18 @@ export class Ambience {
     this.windGain.gain.setTargetAtTime((0.055 + w * 0.075) * this.params.wind, now, 0.6);
     // only rustle where there is actually standing crop underfoot
     const steps = Math.min(speed, 2) * 0.045 * grass;
-    this.rustleGain.gain.setTargetAtTime((0.004 + w * 0.020 + steps) * this.params.rustle, now, 0.25);
+
+    // the ear settles after a few seconds of continuous rustling: keep the
+    // first RUSTLE_ADAPT_AFTER seconds at full volume, then ease to
+    // RUSTLE_ADAPT_TO. Standing still lets it recover, so the next walk starts
+    // at full volume again.
+    const rustling = speed > 0.5 && grass > 0.12;
+    this.rustleTime = rustling ? this.rustleTime + dt : Math.max(0, this.rustleTime - dt * 2);
+    const target = this.rustleTime > RUSTLE_ADAPT_AFTER ? RUSTLE_ADAPT_TO : 1;
+    this.rustleAdapt += (target - this.rustleAdapt) * Math.min(1, dt * 1.8);
+
+    this.rustleGain.gain.setTargetAtTime(
+      (0.004 + w * 0.020 + steps) * this.params.rustle * this.rustleAdapt, now, 0.25);
 
     if (now > this.nextCricket) {
       const burst = 1 + (Math.random() * 3 | 0);

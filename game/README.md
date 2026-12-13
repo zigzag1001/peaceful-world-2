@@ -160,6 +160,11 @@ wind (low-passed, LFO'd) and for the grass rustle (high-passed, gain follows you
 walking speed), spawns cricket chirps with panned sine bursts, and adds the
 occasional distant bird. Discoveries play a soft three-partial chime.
 
+The rustle also **settles**: after five seconds of continuous walking through
+standing crop it eases down to half volume over about two seconds, the way your
+ear stops noticing a constant sound. Standing still lets it recover, so the next
+walk starts at full volume again.
+
 **The ground is textured, not painted flat.** The heightfield is ~1.8 m per
 vertex, so everything between vertices used to be one flat colour — very obvious
 on the footpath. `terrain.js` now generates a tileable 512² albedo + normal map at

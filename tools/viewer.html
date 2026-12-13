@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GLB check</title>
+<style>
+  html,body{margin:0;height:100%;background:#20232a;color:#ddd;font:13px system-ui}
+  #c{position:absolute;inset:0}
+  #hud{position:absolute;top:8px;left:8px;background:#000a;padding:8px 10px;border-radius:6px;white-space:pre;font:12px ui-monospace,monospace}
+  #hud b{color:#8fd}
+  .axes{position:absolute;bottom:8px;left:8px;background:#000a;padding:6px 8px;border-radius:6px}
+  .axes i{display:inline-block;width:10px;height:10px;margin-right:4px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">loading…</div>
+<div class="axes"><i style="background:#f55"></i>+X <i style="background:#5f5"></i>+Y <i style="background:#58f"></i>+Z</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const params = new URLSearchParams(location.search);
+const url = params.get('model') || 'house1.glb';
+const up = params.get('up') || 'Y';          // Y = no fix, Z = rotate -90 X (Blender Z-up)
+
+const renderer = new THREE.WebGLRenderer({canvas: document.getElementById('c'), antialias:true});
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fb3c8);
+scene.fog = new THREE.Fog(0x9fb3c8, 8, 22);
+
+// neutral light: sky hemisphere + one warm sun, no coloured fills
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a8f80, 2.2));
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.0);
+sun.position.set(3, 5, 2.5);
+scene.add(sun);
+
+const camera = new THREE.PerspectiveCamera(35, innerWidth/innerHeight, 0.01, 100);
+camera.position.set(1.9, 1.35, 2.1);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.1, 0);
+
+const grid = new THREE.GridHelper(6, 24, 0x666666, 0x555555);
+scene.add(grid);
+
+const hud = document.getElementById('hud');
+new GLTFLoader().load(url, (g) => {
+  const root = g.scene;
+  if (up === 'Z') root.rotation.x = -Math.PI/2;
+  scene.add(root);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const c = box.getCenter(new THREE.Vector3());
+  let tris = 0, mats = new Set();
+  root.traverse(o => { if (o.isMesh) { const idx = o.geometry.index; tris += (idx ? idx.count : o.geometry.attributes.position.count)/3;
+    const m = o.material; mats.add(`${m.name||'?'} metal=${m.metalness} rough=${m.roughness} map=${!!m.map}`); } });
+  hud.innerHTML = `<b>${url}</b>\nup=${up}\nsize  ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)}\ncenter ${c.x.toFixed(2)}, ${c.y.toFixed(2)}, ${c.z.toFixed(2)}\ntris  ${tris.toLocaleString()}\n${[...mats].join('\n')}`;
+  const r = Math.max(size.x, size.y, size.z);
+  controls.target.copy(c);
+  camera.position.set(c.x + r*1.5, c.y + r*0.9, c.z + r*1.6);
+  controls.update();
+  window.__ready = true;
+  window.__three = { camera, controls, scene, renderer, root, size, center: c };
+}, undefined, (e) => { hud.textContent = 'load error: ' + e; window.__ready = 'error'; });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>

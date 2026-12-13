@@ -1,0 +1,287 @@
+// Streaming chunked instanced fields. Chunks are generated deterministically
+// from the world functions, so they can be rebuilt at a different LOD cheaply.
+import * as THREE from 'three';
+import { clumpGeometry, flowerGeometry, makeGrassMaterial } from './grass.js';
+import { terrainHeight, wheatDensity, flowerDensity, ripeness } from './world.js';
+import { makeRng } from './util.js';
+
+const CELL = 14;
+
+function chunkSeed(cx, cz) {
+  return ((cx * 73856093) ^ (cz * 19349663)) >>> 0;
+}
+
+export class StreamingField {
+  constructor(scene, opts) {
+    this.scene = scene;
+    this.geometry = opts.geometry;
+    this.material = opts.material;
+    this.maxRadius = opts.maxRadius;
+    this.lods = opts.lods.map((l) => ({ ...l, baseSpacing: l.spacing }));
+    this.baseRadius = opts.maxRadius;
+    this.scatter = opts.scatter;      // (x, z, rng, out) => boolean
+    this.fadeStart = opts.fadeStart ?? this.maxRadius * 0.76;
+    this.fadeEnd = opts.fadeEnd ?? this.maxRadius * 0.96;
+    this.chunks = new Map();
+    this.queue = [];
+    this.lastScan = -1;
+    this.material.uniforms.uFadeStart.value = this.fadeStart;
+    this.material.uniforms.uFadeEnd.value = this.fadeEnd;
+  }
+
+  lodFor(dist) {
+    for (let i = 0; i < this.lods.length; i++) {
+      if (dist <= this.lods[i].maxDist) return i;
+    }
+    return -1;
+  }
+
+  buildChunk(cx, cz, lod) {
+    const spacing = this.lods[lod].spacing;
+    const rng = makeRng(chunkSeed(cx, cz));
+    const n = Math.max(1, Math.floor(CELL / spacing));
+    const x0 = cx * CELL, z0 = cz * CELL;
+    const step = CELL / n;
+
+    const kind = this.scatter.kind;
+    const out = {
+      pos: [], rot: [], height: [], width: [], phase: [], tint: [],
+    };
+
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const x = x0 + (i + 0.5) * step + (rng() - 0.5) * step * 0.95;
+        const z = z0 + (j + 0.5) * step + (rng() - 0.5) * step * 0.95;
+        this.scatter.fn(x, z, rng, out, kind);
+      }
+    }
+
+    const count = out.pos.length / 3;
+    const ig = new THREE.InstancedBufferGeometry();
+    ig.index = this.geometry.index;
+    ig.setAttribute('position', this.geometry.attributes.position);
+    ig.setAttribute('normal', this.geometry.attributes.normal);
+    ig.setAttribute('uv', this.geometry.attributes.uv);
+    ig.instanceCount = count;
+    if (count > 0) {
+      ig.setAttribute('aPos', new THREE.InstancedBufferAttribute(new Float32Array(out.pos), 3));
+      ig.setAttribute('aRot', new THREE.InstancedBufferAttribute(new Float32Array(out.rot), 1));
+      ig.setAttribute('aHeight', new THREE.InstancedBufferAttribute(new Float32Array(out.height), 1));
+      ig.setAttribute('aWidth', new THREE.InstancedBufferAttribute(new Float32Array(out.width), 1));
+      ig.setAttribute('aPhase', new THREE.InstancedBufferAttribute(new Float32Array(out.phase), 1));
+      ig.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(out.tint), 3));
+    }
+
+    const cxw = x0 + CELL / 2, czw = z0 + CELL / 2;
+    const h = terrainHeight(cxw, czw);
+    ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(cxw, h + 0.5, czw), CELL * 1.1);
+
+    const mesh = new THREE.Mesh(ig, this.material);
+    mesh.name = `field_${cx}_${cz}`;
+    mesh.frustumCulled = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    this.scene.add(mesh);
+
+    return { mesh, lod, count };
+  }
+
+  removeChunk(key) {
+    const c = this.chunks.get(key);
+    if (!c) return;
+    this.scene.remove(c.mesh);
+    c.mesh.geometry.dispose();   // base geometry attributes are shared, kept alive
+    this.chunks.delete(key);
+    this.instances -= c.count;
+  }
+
+  scan(px, pz) {
+    const R = Math.ceil(this.maxRadius / CELL) + 1;
+    const pcx = Math.floor(px / CELL), pcz = Math.floor(pz / CELL);
+    const seen = new Set();
+    let queued = 0;
+
+    for (let dx = -R; dx <= R; dx++) {
+      for (let dz = -R; dz <= R; dz++) {
+        const cx = pcx + dx, cz = pcz + dz;
+        const key = `${cx},${cz}`;
+        const ccx = cx * CELL + CELL / 2, ccz = cz * CELL + CELL / 2;
+        const d = Math.hypot(ccx - px, ccz - pz);
+        const lod = this.lodFor(d);
+        const existing = this.chunks.get(key);
+        if (lod < 0) {
+          if (existing) this.removeChunk(key);
+          continue;
+        }
+        seen.add(key);
+        if (!existing) {
+          this.queue.push({ key, cx, cz, lod });
+          queued++;
+        } else if (existing.lod !== lod) {
+          this.queue.push({ key, cx, cz, lod, rebuild: true });
+          queued++;
+        }
+      }
+    }
+    // drop queued work that is no longer wanted
+    this.queue = this.queue.filter((q) => seen.has(q.key));
+    return queued;
+  }
+
+  drainQueue(budgetMs = 7) {
+    const t0 = performance.now();
+    while (this.queue.length && performance.now() - t0 < budgetMs) {
+      const q = this.queue.shift();
+      if (this.chunks.has(q.key)) this.removeChunk(q.key);
+      const c = this.buildChunk(q.cx, q.cz, q.lod);
+      this.chunks.set(q.key, c);
+      this.instances = (this.instances || 0) + c.count;
+    }
+  }
+
+  // build everything around a position, synchronously (loading screen)
+  prime(px, pz, onProgress) {
+    this.scan(px, pz);
+    const total = this.queue.length;
+    let done = 0;
+    while (this.queue.length) {
+      const q = this.queue.shift();
+      if (this.chunks.has(q.key)) this.removeChunk(q.key);
+      const c = this.buildChunk(q.cx, q.cz, q.lod);
+      this.chunks.set(q.key, c);
+      this.instances = (this.instances || 0) + c.count;
+      done++;
+      if (onProgress && done % 12 === 0) onProgress(done / total);
+    }
+  }
+
+  // change density + radius, then rebuild everything around the player
+  setDetail(densityMult, radius, doPrime = true) {
+    this.lods.forEach((l) => { l.spacing = l.baseSpacing * densityMult; });
+    const px = this.lastX ?? 0, pz = this.lastZ ?? 0;
+    for (const key of [...this.chunks.keys()]) this.removeChunk(key);
+    this.queue.length = 0;
+    this.maxRadius = radius || this.baseRadius;
+    this.fadeStart = this.maxRadius * 0.78;
+    this.fadeEnd = this.maxRadius * 0.97;
+    this.material.uniforms.uFadeStart.value = this.fadeStart;
+    this.material.uniforms.uFadeEnd.value = this.fadeEnd;
+    if (doPrime) this.prime(px, pz);
+  }
+
+  update(dt, time, player, speed) {
+    this.lastX = player.x;
+    this.lastZ = player.z;
+    const u = this.material.uniforms;
+    u.uTime.value = time;
+    u.uPlayer.value.set(player.x, player.z);
+    u.uPlayerSpeed.value = speed;
+
+    const now = performance.now();
+    if (now - this.lastScan > 140 || this.chunks.size === 0) {
+      this.lastScan = now;
+      this.scan(player.x, player.z);
+    }
+    this.drainQueue(6);
+  }
+}
+
+// ---------------------------------------------------------------- scatters
+const WHEAT_TINTS = [
+  [1.00, 0.95, 0.80],
+  [1.10, 1.02, 0.84],
+  [0.86, 0.94, 0.66],
+  [0.72, 0.86, 0.56],
+  [1.18, 1.06, 0.86],
+  [0.94, 0.82, 0.62],
+];
+
+export const wheatScatter = {
+  kind: 'wheat',
+  fn(x, z, rng, out) {
+    const d = wheatDensity(x, z);
+    if (rng() > d * 0.95) return false;
+    const y = terrainHeight(x, z);
+    const ripe = ripeness(x, z);
+    const tall = 1.02 + rng() * 0.30 + ripe * 0.12;
+    // coherent gold / green patches, with a little per-blade noise on top
+    const tint = [
+      0.66 + ripe * 0.40,
+      0.84 + ripe * 0.16,
+      0.50 + ripe * 0.32,
+    ];
+    const v = 0.92 + rng() * 0.16;
+    out.pos.push(x, y, z);
+    out.rot.push(rng() * Math.PI * 2);
+    out.height.push(tall);
+    out.width.push(0.055 + rng() * 0.035);
+    out.phase.push(rng() * 6.283);
+    out.tint.push(tint[0] * v, tint[1] * v, tint[2] * v);
+    return true;
+  },
+};
+
+const FLOWER_TINTS = [
+  [1.25, 0.86, 0.96],   // pink
+  [1.30, 1.24, 1.12],   // cream
+  [1.22, 1.10, 0.62],   // butter yellow
+  [0.92, 0.84, 1.20],   // pale violet
+  [1.26, 1.02, 0.78],   // apricot
+];
+
+export const flowerScatter = {
+  kind: 'flower',
+  fn(x, z, rng, out) {
+    const d = flowerDensity(x, z);
+    if (rng() > d * 0.44) return false;
+    const y = terrainHeight(x, z);
+    const tint = FLOWER_TINTS[(rng() * FLOWER_TINTS.length) | 0];
+    const v = 0.9 + rng() * 0.2;
+    out.pos.push(x, y, z);
+    out.rot.push(rng() * Math.PI * 2);
+    out.height.push(0.22 + rng() * 0.20);
+    out.width.push(0.06 + rng() * 0.04);
+    out.phase.push(rng() * 6.283);
+    out.tint.push(tint[0] * v, tint[1] * v, tint[2] * v);
+    return true;
+  },
+};
+
+export function createWheatField(scene) {
+  const mat = makeGrassMaterial({ base: '#3c4622', tip: '#b0863d' });
+  return new StreamingField(scene, {
+    geometry: clumpGeometry(3, 4),
+    material: mat,
+    maxRadius: 124,
+    lods: [
+      { maxDist: 46, spacing: 0.36 },
+      { maxDist: 92, spacing: 0.70 },
+      { maxDist: 124, spacing: 1.20 },
+    ],
+    scatter: wheatScatter,
+  });
+}
+
+export function createFlowerField(scene) {
+  const mat = makeGrassMaterial({ base: '#3f4a26', tip: '#e79ab8' });
+  mat.uniforms.uWindStrength.value = 0.5;
+  mat.uniforms.uSat.value = 1.3;
+  mat.uniforms.uRampA.value = 0.80;
+  mat.uniforms.uRampB.value = 0.94;
+  const f = new StreamingField(scene, {
+    geometry: flowerGeometry(),
+    material: mat,
+    maxRadius: 68,
+    lods: [
+      { maxDist: 22, spacing: 0.78 },
+      { maxDist: 44, spacing: 1.3 },
+      { maxDist: 68, spacing: 2.4 },
+    ],
+    scatter: flowerScatter,
+  });
+  f.fadeStart = 46;
+  f.fadeEnd = 64;
+  mat.uniforms.uFadeStart.value = 46;
+  mat.uniforms.uFadeEnd.value = 64;
+  return f;
+}

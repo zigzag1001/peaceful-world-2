@@ -1,0 +1,9 @@
+{
+  "note": "Every track listed here is loaded at startup, shuffled, and played through with a fade in and out. Add audio files to assets/audio/tracks/ and list them below.",
+  "tracks": [
+    {
+      "name": "field bed",
+      "file": "assets/audio/tracks/output.opus"
+    }
+  ]
+}

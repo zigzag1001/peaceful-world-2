@@ -1,0 +1,13 @@
+# build artefacts
+node_modules/
+__pycache__/
+*.pyc
+
+# raw source assets: 436 MB of GLB exports at the repo root. Only the
+# slimmed copies in game/assets/houses are needed to run the game.
+/houses/
+
+# OS noise
+.DS_Store
+Thumbs.db
+*.log

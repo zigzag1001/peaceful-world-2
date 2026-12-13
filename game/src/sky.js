@@ -1,0 +1,183 @@
+// Painterly sunset sky: gradient dome, sun disc + halo, two cloud layers.
+import * as THREE from 'three';
+
+const vert = /* glsl */`
+varying vec3 vDir;
+void main() {
+  vDir = position;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+const frag = /* glsl */`
+precision highp float;
+varying vec3 vDir;
+
+uniform vec3 uZenith, uHigh, uMid, uLow, uHorizon;
+uniform vec3 uSunColor, uSunCore;
+uniform vec3 uCloudLit, uCloudShadow, uMountain;
+uniform float uMountainAmt;
+uniform vec3 uSunDir;
+uniform float uTime, uCoverage, uCirrus, uStarAmt;
+uniform vec2 uCloudDrift;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1, 0)), u.x),
+             mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p, int oct) {
+  float s = 0.0, a = 0.5, n = 0.0;
+  for (int i = 0; i < 6; i++) {
+    if (i >= oct) break;
+    s += a * vnoise(p);
+    n += a;
+    p = p * 2.03 + 17.3;
+    a *= 0.5;
+  }
+  return s / n;
+}
+
+void main() {
+  vec3 dir = normalize(vDir);
+  float t = clamp(dir.y, -0.2, 1.0);
+
+  // ---- base gradient -----------------------------------------------------
+  vec3 col = mix(uHorizon, uLow, smoothstep(-0.02, 0.085, t));
+  col = mix(col, uMid, smoothstep(0.06, 0.34, t));
+  col = mix(col, uHigh, smoothstep(0.30, 0.66, t));
+  col = mix(col, uZenith, smoothstep(0.62, 1.0, t));
+
+  float sunDot = dot(dir, uSunDir);
+
+  // ---- stars (only high up, only when the sky darkens) -------------------
+  if (uStarAmt > 0.001 && t > 0.12) {
+    vec2 sp = vec2(atan(dir.z, dir.x) * 7.5, dir.y * 64.0);
+    vec2 cell = floor(sp * 3.0);
+    float r = hash21(cell);
+    float star = step(0.986, r) * pow(hash21(cell + 7.0), 3.0);
+    float twinkle = 0.65 + 0.35 * sin(uTime * 1.7 + r * 40.0);
+    col += vec3(0.75, 0.85, 1.0) * star * twinkle * uStarAmt * smoothstep(0.12, 0.55, t);
+  }
+
+  // ---- sun glow ----------------------------------------------------------
+  float halo = pow(max(sunDot, 0.0), 6.0) * 0.28 + pow(max(sunDot, 0.0), 60.0) * 0.55;
+  col += uSunColor * halo * smoothstep(-0.05, 0.22, t);
+
+  // ---- distant mountain silhouettes (very soft, painterly) ---------------
+  vec2 hz = normalize(dir.xz + vec2(0.0001));
+  float ridge = fbm(hz * 3.1 + vec2(11.0, 4.0), 4) * 0.66
+              + fbm(hz * 7.9 + vec2(3.0, 9.0), 3) * 0.34;
+  float top = 0.012 + ridge * 0.070;
+  float mtn = smoothstep(top, top - 0.0035, t) * smoothstep(0.0, 0.0035, t);
+  vec3 mtnCol = mix(uHorizon * 1.0, uMountain, smoothstep(0.0, top * 1.15, t));
+  col = mix(col, mtnCol, mtn * uMountainAmt);
+
+  // ---- cirrus streaks ----------------------------------------------------
+  vec2 cp = dir.xz / max(dir.y + 0.30, 0.05);
+  float cir = fbm(vec2(cp.x * 0.18, cp.y * 1.5) + uCloudDrift * 0.55, 5);
+  cir = smoothstep(0.50, 0.86, cir) * smoothstep(0.03, 0.30, t);
+  vec3 cirCol = mix(uCloudShadow, uCloudLit, smoothstep(0.1, 0.62, cir));
+
+  // ---- cumulus layer -----------------------------------------------------
+  vec2 p = dir.xz / max(dir.y + 0.35, 0.10);
+  p *= 2.2;
+  p += uCloudDrift;
+  vec2 warp = vec2(fbm(p * 0.55 + 4.7, 3), fbm(p * 0.55 + 12.1, 3)) - 0.5;
+  vec2 q = p + warp * 0.55;
+
+  float d = fbm(q, 5);
+  float billow = smoothstep(0.435, 0.60, d);
+
+  // sunward density difference gives the puffs a lit and a shaded side
+  float dSun = fbm(q + uSunDir.xz * 0.35 + vec2(0.0, 0.05), 4);
+  float lit = clamp(0.5 + (d - dSun) * 7.0, 0.0, 1.0);
+
+  float band = smoothstep(-0.02, 0.07, t) * (1.0 - smoothstep(0.55, 1.0, t) * 0.72);
+  vec3 cloudCol = mix(uCloudShadow, uCloudLit, lit);
+
+  // silver lining toward the sun, warm underside near the horizon
+  float rim = smoothstep(0.46, 0.60, d) * (1.0 - smoothstep(0.60, 0.86, d));
+  cloudCol += uSunColor * rim * pow(max(sunDot, 0.0), 4.0) * 0.5;
+  cloudCol = mix(cloudCol, uHorizon * 1.05, (1.0 - smoothstep(0.0, 0.28, t)) * 0.42);
+
+  col = mix(col, cirCol, cir * uCirrus * 0.7);
+  col = mix(col, cloudCol, billow * band * uCoverage);
+
+  // ---- sun disc (drawn over the clouds' glow, under the thick ones) ------
+  float disc = smoothstep(0.99955, 0.99975, sunDot);
+  col += uSunCore * disc * 2.2 * (1.0 - billow * uCoverage * 0.85);
+  col += uSunColor * pow(max(sunDot, 0.0), 900.0) * 0.6;
+
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+export class Sky {
+  constructor() {
+    this.uniforms = {
+      uZenith: { value: new THREE.Color('#2b3768') },
+      uHigh: { value: new THREE.Color('#5a4a78') },
+      uMid: { value: new THREE.Color('#9a6f86') },
+      uLow: { value: new THREE.Color('#e0956f') },
+      uHorizon: { value: new THREE.Color('#ffcf9b') },
+      uSunColor: { value: new THREE.Color('#ffd6a0') },
+      uSunCore: { value: new THREE.Color('#fff4e2') },
+      uCloudLit: { value: new THREE.Color('#ffd7ac') },
+      uCloudShadow: { value: new THREE.Color('#7b6a90') },
+      uMountain: { value: new THREE.Color('#8f7c9e') },
+      uMountainAmt: { value: 0.55 },
+      uSunDir: { value: new THREE.Vector3(0, 0.909, 0).normalize() },
+      uTime: { value: 0 },
+      uCoverage: { value: 0.9 },
+      uCirrus: { value: 0.55 },
+      uStarAmt: { value: 0.0 },
+      uCloudDrift: { value: new THREE.Vector2(0, 0) },
+    };
+
+    const geo = new THREE.SphereGeometry(1600, 48, 32);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: vert,
+      fragmentShader: frag,
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: false,
+      fog: false,
+    });
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -100;
+
+    this.horizon = this.uniforms.uHorizon.value;
+    this.sunDir = this.uniforms.uSunDir.value;
+  }
+
+  update(dt, time) {
+    this.uniforms.uTime.value = time;
+    this.uniforms.uCloudDrift.value.x += dt * 0.0022;
+    this.uniforms.uCloudDrift.value.y += dt * 0.0006;
+  }
+
+  // palette targets per keyframe (elevation of sun in degrees)
+  applyPalette(p) {
+    this.uniforms.uZenith.value.set(p.zenith);
+    this.uniforms.uHigh.value.set(p.high);
+    this.uniforms.uMid.value.set(p.mid);
+    this.uniforms.uLow.value.set(p.low);
+    this.uniforms.uHorizon.value.set(p.horizon);
+    this.uniforms.uSunColor.value.set(p.sun);
+    this.uniforms.uCloudLit.value.set(p.cloudLit);
+    this.uniforms.uCloudShadow.value.set(p.cloudShadow);
+    this.uniforms.uCoverage.value = p.coverage;
+    this.uniforms.uCirrus.value = p.cirrus;
+    this.uniforms.uStarAmt.value = p.stars;
+  }
+}

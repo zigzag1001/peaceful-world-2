@@ -84,9 +84,9 @@ export class Fireflies {
     // Live tuning surface, driven by the temporary pause-menu panel.
     // These defaults are what the game ships with.
     this.params = {
-      count: 480,     // fireflies, split 54/46 between the hollow and the field
-      size: 1.0,      // point size multiplier
-      glow: 1.0,      // opacity multiplier
+      count: 1200,    // fireflies, split 54/46 between the hollow and the field
+      size: 3.2,      // point size multiplier
+      glow: 2.5,      // opacity multiplier
       twinkle: 1.35,  // twinkle rate
       drift: 1.0,     // wander amplitude
       motes: 320,     // pale drifting motes

@@ -41,9 +41,11 @@ const atmosphere = new Atmosphere(scene, renderer);
 const post = new PainterlyPost(renderer);
 
 const baseScale = () => Math.min(window.devicePixelRatio || 1, 1.6);
-let resMode = '0.5';        // 'auto' | '1' | '0.75' | '0.5'
+let resMode = '0.75';       // 'auto' | '1' | '0.75' | '0.5'
 let autoScale = 1;
-let renderScale = baseScale() * 0.5;
+// must start on the selected mode, not a hardcoded 0.5 — boot called resize()
+// before anything touched applyResMode(), so the default was ignored
+let renderScale = baseScale() * (resMode === 'auto' ? 1 : parseFloat(resMode));
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;

@@ -11,7 +11,7 @@ export const LANDMARKS = {
   hall:       { x: 54,   z: -88, r: 12 },
   lodge:      { x: -92,  z: -4,  r: 10 },
   tree:       { x: 30,   z: 18,  r: 7 },
-  windmill:   { x: -64,  z: -98, r: 9 },
+  windmill:   { x: -53,  z: -109, r: 9 },
   silo:       { x: 78,   z: -30, r: 8 },
   hollow:     { x: 74,   z: 62,  r: 22 },   // firefly hollow
   ridge:      { x: -20,  z: 118, r: 34 },   // high meadow with the best view

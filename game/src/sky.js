@@ -59,10 +59,18 @@ void main() {
 
   // ---- stars (only high up, only when the sky darkens) -------------------
   if (uStarAmt > 0.001 && t > 0.12) {
-    vec2 sp = vec2(atan(dir.z, dir.x) * 7.5, dir.y * 64.0);
-    vec2 cell = floor(sp * 3.0);
+    // Cells near-square in angle: use the elevation angle (not dir.y, which is
+    // sin(el) and squashes the cell vertically by cos(el) — that stretched
+    // every star into a horizontal dash, worst near the zenith).
+    float el = asin(clamp(dir.y, -1.0, 1.0));
+    float cs = max(0.25, cos(el));
+    vec2 sp = vec2(atan(dir.z, dir.x) * cs, el) * 40.0;
+    vec2 cell = floor(sp);
+    vec2 jit = (vec2(hash21(cell + 3.0), hash21(cell + 5.0)) - 0.5) * 0.62;
+    float d = length(fract(sp) - 0.5 - jit);
+    float core = 1.0 - smoothstep(0.10, 0.30, d);
     float r = hash21(cell);
-    float star = step(0.986, r) * pow(hash21(cell + 7.0), 3.0);
+    float star = step(0.978, r) * pow(hash21(cell + 7.0), 2.0) * core * 1.35;
     float twinkle = 0.65 + 0.35 * sin(uTime * 1.7 + r * 40.0);
     col += vec3(0.75, 0.85, 1.0) * star * twinkle * uStarAmt * smoothstep(0.12, 0.55, t);
   }

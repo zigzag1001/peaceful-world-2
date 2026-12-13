@@ -10,6 +10,7 @@ attribute float aHeight;
 attribute float aWidth;
 attribute float aPhase;
 attribute vec3 aTint;
+attribute float aBorn;
 
 uniform float uTime;
 uniform vec2 uPlayer;
@@ -19,6 +20,8 @@ uniform float uWindStrength;
 uniform vec3 uSunDir;
 uniform float uFadeStart, uFadeEnd;
 uniform float uFogDensity;
+uniform float uChunkFadeDur;
+uniform float uDieAt;
 
 varying vec3 vColor;
 varying float vH;
@@ -55,9 +58,14 @@ void main() {
   world.xz += pushDir * push * h * aHeight;
   world.y -= bend * 0.09 * aHeight;
 
-  // fade the very edge of the streaming field into the ground
+  // fade the very edge of the streaming field into the ground, and roll each
+  // chunk up out of it over uChunkFadeDur so a chunk never appears at once
   float distCam = distance(world, cameraPosition);
   float fade = 1.0 - smoothstep(uFadeStart, uFadeEnd, distCam);
+  float rise = smoothstep(0.0, 1.0, clamp((uTime - aBorn) / max(uChunkFadeDur, 0.001), 0.0, 1.0));
+  float sink = uDieAt < 0.0 ? 1.0
+             : 1.0 - smoothstep(0.0, 1.0, clamp((uTime - uDieAt) / max(uChunkFadeDur, 0.001), 0.0, 1.0));
+  fade *= rise * sink;
   world.y = mix(aPos.y - 0.12, world.y, fade);
 
   vH = h;
@@ -199,6 +207,8 @@ export function makeGrassMaterial(colors) {
       uFogDensity: { value: 0.0042 },
       uFadeStart: { value: 96 },
       uFadeEnd: { value: 120 },
+      uChunkFadeDur: { value: 0.55 },
+      uDieAt: { value: -1 },
       uBacklight: { value: 1.0 },
       uSat: { value: 1.10 },
       uRampA: { value: 0.0 },

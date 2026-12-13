@@ -38,6 +38,8 @@ function instanceMesh(geometry, material, lists) {
   ig.setAttribute('aWidth', new THREE.InstancedBufferAttribute(new Float32Array(lists.width), 1));
   ig.setAttribute('aPhase', new THREE.InstancedBufferAttribute(new Float32Array(lists.phase), 1));
   ig.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(lists.tint), 3));
+  // these are built once and never streamed, so mark them already grown
+  ig.setAttribute('aBorn', new THREE.InstancedBufferAttribute(new Float32Array(count).fill(-1e9), 1));
   const mesh = new THREE.Mesh(ig, material);
   mesh.frustumCulled = false;
   return { mesh, count };

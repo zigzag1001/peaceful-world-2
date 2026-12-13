@@ -22,11 +22,15 @@ export class StreamingField {
     this.scatter = opts.scatter;      // (x, z, rng, out) => boolean
     this.fadeStart = opts.fadeStart ?? this.maxRadius * 0.76;
     this.fadeEnd = opts.fadeEnd ?? this.maxRadius * 0.96;
+    this.fadeDur = opts.fadeDur ?? 0.55;   // seconds for a chunk to rise in / dissolve out
     this.chunks = new Map();
+    this.dying = [];      // chunks dissolving out after a LOD swap
+    this.now = 0;
     this.queue = [];
     this.lastScan = -1;
     this.material.uniforms.uFadeStart.value = this.fadeStart;
     this.material.uniforms.uFadeEnd.value = this.fadeEnd;
+    this.material.uniforms.uChunkFadeDur.value = this.fadeDur;
   }
 
   lodFor(dist) {
@@ -36,7 +40,7 @@ export class StreamingField {
     return -1;
   }
 
-  buildChunk(cx, cz, lod) {
+  buildChunk(cx, cz, lod, bornAt = this.now) {
     const spacing = this.lods[lod].spacing;
     const rng = makeRng(chunkSeed(cx, cz));
     const n = Math.max(1, Math.floor(CELL / spacing));
@@ -70,6 +74,9 @@ export class StreamingField {
       ig.setAttribute('aWidth', new THREE.InstancedBufferAttribute(new Float32Array(out.width), 1));
       ig.setAttribute('aPhase', new THREE.InstancedBufferAttribute(new Float32Array(out.phase), 1));
       ig.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(out.tint), 3));
+      // every blade in the chunk shares one birth time, so the whole chunk
+      // rises out of the ground instead of appearing in one frame
+      ig.setAttribute('aBorn', new THREE.InstancedBufferAttribute(new Float32Array(count).fill(bornAt), 1));
     }
 
     const cxw = x0 + CELL / 2, czw = z0 + CELL / 2;
@@ -81,16 +88,27 @@ export class StreamingField {
     mesh.frustumCulled = true;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
+    // one shared material, so each chunk writes its own dissolve time just
+    // before it is drawn (the other streams share the same shader)
+    mesh.onBeforeRender = (renderer, scene, camera, geometry, material) => {
+      material.uniforms.uDieAt.value = mesh.userData.dieAt ?? -1;
+    };
     this.scene.add(mesh);
 
     return { mesh, lod, count };
   }
 
-  removeChunk(key) {
+  removeChunk(key, dissolve = false) {
     const c = this.chunks.get(key);
     if (!c) return;
-    this.scene.remove(c.mesh);
-    c.mesh.geometry.dispose();   // base geometry attributes are shared, kept alive
+    if (dissolve) {
+      // keep it on screen and let the shader sink it back into the ground
+      c.mesh.userData.dieAt = this.now;
+      this.dying.push({ mesh: c.mesh, at: this.now });
+    } else {
+      this.scene.remove(c.mesh);
+      c.mesh.geometry.dispose();   // base geometry attributes are shared, kept alive
+    }
     this.chunks.delete(key);
     this.instances -= c.count;
   }
@@ -132,7 +150,7 @@ export class StreamingField {
     const t0 = performance.now();
     while (this.queue.length && performance.now() - t0 < budgetMs) {
       const q = this.queue.shift();
-      if (this.chunks.has(q.key)) this.removeChunk(q.key);
+      if (this.chunks.has(q.key)) this.removeChunk(q.key, true);
       const c = this.buildChunk(q.cx, q.cz, q.lod);
       this.chunks.set(q.key, c);
       this.instances = (this.instances || 0) + c.count;
@@ -146,8 +164,9 @@ export class StreamingField {
     let done = 0;
     while (this.queue.length) {
       const q = this.queue.shift();
-      if (this.chunks.has(q.key)) this.removeChunk(q.key);
-      const c = this.buildChunk(q.cx, q.cz, q.lod);
+      if (this.chunks.has(q.key)) this.removeChunk(q.key, true);
+      // already mature: nothing should rise in on the loading screen
+      const c = this.buildChunk(q.cx, q.cz, q.lod, -1e9);
       this.chunks.set(q.key, c);
       this.instances = (this.instances || 0) + c.count;
       done++;
@@ -160,6 +179,8 @@ export class StreamingField {
     this.lods.forEach((l) => { l.spacing = l.baseSpacing * densityMult; });
     const px = this.lastX ?? 0, pz = this.lastZ ?? 0;
     for (const key of [...this.chunks.keys()]) this.removeChunk(key);
+    for (const d of this.dying) { this.scene.remove(d.mesh); d.mesh.geometry.dispose(); }
+    this.dying.length = 0;
     this.queue.length = 0;
     this.maxRadius = radius || this.baseRadius;
     this.fadeStart = this.maxRadius * 0.78;
@@ -172,10 +193,25 @@ export class StreamingField {
   update(dt, time, player, speed) {
     this.lastX = player.x;
     this.lastZ = player.z;
+    this.now = time;
     const u = this.material.uniforms;
     u.uTime.value = time;
     u.uPlayer.value.set(player.x, player.z);
     u.uPlayerSpeed.value = speed;
+
+    // retire chunks that finished dissolving
+    if (this.dying.length) {
+      const keep = [];
+      for (const d of this.dying) {
+        if (time > d.at + this.fadeDur) {
+          this.scene.remove(d.mesh);
+          d.mesh.geometry.dispose();
+        } else {
+          keep.push(d);
+        }
+      }
+      this.dying = keep;
+    }
 
     const now = performance.now();
     if (now - this.lastScan > 140 || this.chunks.size === 0) {

@@ -115,6 +115,12 @@ distance to the player. Chunks are generated deterministically from the world
 functions, so walking back rebuilds exactly the same field. Current budget:
 ~120k clumps inside 124 m, three LOD rings (0.36 m / 0.70 m / 1.20 m spacing).
 
+Nothing switches on in one frame: every chunk carries an `aBorn` time and rises
+out of the ground over 0.55 s, and when a chunk is rebuilt for a LOD change the
+old one is kept on screen and sinks back into it over the same 0.55 s, so the two
+cross-dissolve. Static beds built once (verge tufts, roadside drifts) are stamped
+`aBorn = -1e9` so they are simply grown.
+
 **Wind is a vertex shader.** Two travelling sine gusts plus per-blade flutter
 bend each blade by `height^1.7`. The walker pushes the wheat aside with a
 falloff around the player position, so the field opens in front of you. When you

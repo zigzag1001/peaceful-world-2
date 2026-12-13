@@ -554,7 +554,11 @@ boot().then(() => {
 
 window.__peaceful = {
   scene, camera, renderer, walker, atmosphere, post,
-  tick, begin, setPaused, applyPaint, audio, wheat, flowers,
+  tick, begin, setPaused, applyPaint, audio,
+  // these are created in boot(), so they must be lazy or the handle keeps
+  // the undefined snapshot from module-load time
+  get wheat() { return wheat; },
+  get flowers() { return flowers; },
   get time() { return time; },
   get paused() { return paused; },
   get world() { return world; },

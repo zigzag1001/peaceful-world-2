@@ -83,8 +83,14 @@ game/
     audio.js          procedural wind, grass rustle, crickets, birds, chimes + music bed
     util.js           noise, fbm, path sampling, seeded RNG
   assets/houses/      house1..3.glb (optimised, see below)
+  assets/ui/          loading.jpg — the blurred spawn view behind the loader
   vendor/             three.js r169 module + GLTFLoader + BufferGeometryUtils
 ```
+
+`assets/ui/loading.jpg` is a still of the spawn view, blurred in CSS. It does not
+update itself — if the look changes a lot (light, wheat, trees), re-shoot it:
+open the game, hide the HUD, aim at the spawn framing (`yaw -0.09`, `pitch 0.02`),
+save a 1600×900 frame and overwrite the file.
 
 ## How it is put together
 

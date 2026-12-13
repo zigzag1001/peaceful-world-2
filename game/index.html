@@ -24,10 +24,30 @@
   #loader {
     position: fixed; inset: 0; z-index: 30;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background:
-      radial-gradient(120% 90% at 50% 108%, #ffb977 0%, #e2836f 26%, #8a5c82 52%, #2f3a68 78%, #1a1d2e 100%);
+    background: #14121d;
+    overflow: hidden;
     transition: opacity 1.4s ease, visibility 1.4s;
   }
+  /* the spawn view itself, out of focus behind the title */
+  #loader::before {
+    content: "";
+    position: absolute; inset: -8%;
+    background: url(assets/ui/loading.jpg) center / cover no-repeat;
+    filter: blur(9px) saturate(1.10) brightness(0.96);
+    transform: scale(1.04);
+  }
+  /* scrim, so the title stays legible over the bright wheat */
+  #loader::after {
+    content: "";
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(120% 90% at 50% 108%,
+        rgba(255, 185, 119, 0.10) 0%,
+        rgba(122, 74, 92, 0.20) 34%,
+        rgba(28, 26, 48, 0.50) 74%,
+        rgba(12, 11, 20, 0.70) 100%);
+  }
+  #loader > * { position: relative; z-index: 1; }
   #loader.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
   #loader h1 {
     font-family: Georgia, "Times New Roman", serif;

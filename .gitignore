@@ -11,3 +11,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 *.log
+
+# raw TRELLIS exports: the slimmed house*.glb beside them are what the game loads
+game/assets/houses/src_house*.glb

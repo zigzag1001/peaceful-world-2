@@ -6,20 +6,20 @@ import { clamp, lerp, smoothstep } from './util.js';
 const KEYS = [
   {
     el: 16,
-    zenith: '#3f4f86', high: '#746497', mid: '#bd8a92', low: '#e9a97f', horizon: '#ffe0b4',
+    zenith: '#35538c', high: '#5c6a9e', mid: '#b48b99', low: '#e9aa80', horizon: '#ffe2b8',
     sun: '#ffe2b0', cloudLit: '#ffe6c4', cloudShadow: '#9b87a0', coverage: 0.92, cirrus: 0.45, stars: 0,
     hemiSky: '#9fb4d8', hemiGround: '#c99a63', sunLight: '#ffe0b2', sunI: 2.6, hemiI: 1.45,
   },
   {
     el: 7,
-    zenith: '#34447e', high: '#655688', mid: '#b57c88', low: '#e8946d', horizon: '#ffcf9b',
+    zenith: '#30457f', high: '#57619a', mid: '#b17e8f', low: '#e9956f', horizon: '#ffcf9b',
     sun: '#ffd49b', cloudLit: '#ffd7ae', cloudShadow: '#87718f', coverage: 0.95, cirrus: 0.5, stars: 0,
     hemiSky: '#94a8cf', hemiGround: '#bd8f57', sunLight: '#ffd49b', sunI: 2.2, hemiI: 1.4,
   },
   {
     el: 2,
-    zenith: '#2b3a72', high: '#59497e', mid: '#a8647c', low: '#e07a5d', horizon: '#ffbb80',
-    sun: '#ffb469', cloudLit: '#ffc190', cloudShadow: '#6f5779', coverage: 0.95, cirrus: 0.55, stars: 0.05,
+    zenith: '#28366f', high: '#4a4d86', mid: '#9e6480', low: '#e07a5d', horizon: '#ffbb80',
+    sun: '#ffb469', cloudLit: '#ffc190', cloudShadow: '#6f5779', coverage: 0.95, cirrus: 0.55, stars: 0.0,
     hemiSky: '#8799c4', hemiGround: '#b28350', sunLight: '#ffb877', sunI: 1.7, hemiI: 1.3,
   },
   {
@@ -62,13 +62,21 @@ export class Atmosphere {
     this.ambient = new THREE.AmbientLight('#8a7898', 0.32);
     scene.add(this.ambient);
 
+    // soft warm fill from the opposite side of the sunset, like light bouncing
+    // off the bright horizon behind the viewer — keeps shaded farmhouse walls
+    // and tree canopies from collapsing into cold silhouettes
+    this.fill = new THREE.DirectionalLight('#ffcfae', 0.34);
+    this.fill.position.set(-60, 45, 220);
+    scene.add(this.fill);
+    scene.add(this.fill.target);
+
     this.fog = new THREE.FogExp2('#ffcf9b', 0.0042);
     scene.fog = this.fog;
 
     this.sunDir = new THREE.Vector3(0.18, 0.18, -0.97).normalize();
     this.elevation = 6;
     this.palette = {};
-    this.time = 0.62;         // 0..1 through the keyframes — static, no cycle (sunset)
+    this.time = 0.50;         // 0..1 through the keyframes — static, no cycle (sunset)
 
     // wind, exposed for the grass and audio
     this.wind = 0.45;

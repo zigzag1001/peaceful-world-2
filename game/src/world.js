@@ -77,6 +77,11 @@ export function terrainHeight(x, z) {
   h += smoothstep(125, 235, r) * 28;
   h += smoothstep(150, 245, r) * fbm(x * 0.01, z * 0.01, 2) * 14;
 
+  // rolling outer hills: lift the distant horizon into layered slopes
+  // (the spawn bowl itself stays flat and open)
+  const outer = smoothstep(68, 205, r);
+  h += outer * (6.5 + 12.5 * fbm(x * 0.0105 + 12.3, z * 0.0105 - 5.7, 3));
+
   // flatten under buildings
   for (const f of FLATS) {
     const d = Math.hypot(x - f.x, z - f.z);
@@ -105,17 +110,32 @@ export function terrainNormal(x, z, eps = 0.6) {
 }
 
 // ---------------------------------------------------------------- fields
+// small trodden yards around the farm buildings and the bench tree, so the
+// crop does not swallow the doors, porches and paths that make them read
+const YARDS = [
+  { x: LANDMARKS.cottage.x, z: LANDMARKS.cottage.z, r: 10.5 },
+  { x: LANDMARKS.hall.x, z: LANDMARKS.hall.z, r: 13.2 },
+  { x: LANDMARKS.lodge.x, z: LANDMARKS.lodge.z, r: 9.8 },
+  { x: LANDMARKS.tree.x, z: LANDMARKS.tree.z, r: 4.6 },
+];
+
 // 0 = bare / path, 1 = thick wheat
 export function wheatDensity(x, z) {
   const pd = pathDistance(x, z);
   const pathCut = smoothstep(1.1, 2.8, pd);
+
+  let yard = 1;
+  for (const y of YARDS) {
+    const d = Math.hypot(x - y.x, z - y.z);
+    if (d < y.r + 3.6) yard *= smoothstep(y.r, y.r + 3.6, d);
+  }
 
   // large painted field blocks
   const field = fbm(x * 0.0075 + 21.3, z * 0.0075 - 8.1, 3);
   const fieldMask = smoothstep(0.40, 0.62, field + 0.12);
 
   const detail = 0.78 + 0.42 * fbm(x * 0.09, z * 0.09, 2);
-  return clamp(pathCut * (0.58 + 0.62 * fieldMask) * detail, 0, 1.6);
+  return clamp(pathCut * yard * (0.58 + 0.62 * fieldMask) * detail, 0, 1.6);
 }
 
 // where wildflowers grow (0..1)

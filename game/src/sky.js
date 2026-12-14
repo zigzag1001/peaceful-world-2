@@ -79,14 +79,34 @@ void main() {
   float halo = pow(max(sunDot, 0.0), 6.0) * 0.28 + pow(max(sunDot, 0.0), 60.0) * 0.55;
   col += uSunColor * halo * smoothstep(-0.05, 0.22, t);
 
-  // ---- distant mountain silhouettes (very soft, painterly) ---------------
+  // ---- distant layered hills + mountain silhouettes (soft, painterly) -----
   vec2 hz = normalize(dir.xz + vec2(0.0001));
-  float ridge = fbm(hz * 3.1 + vec2(11.0, 4.0), 4) * 0.66
-              + fbm(hz * 7.9 + vec2(3.0, 9.0), 3) * 0.34;
-  float top = 0.012 + ridge * 0.070;
-  float mtn = smoothstep(top, top - 0.0035, t) * smoothstep(0.0, 0.0035, t);
-  vec3 mtnCol = mix(uHorizon * 1.0, uMountain, smoothstep(0.0, top * 1.15, t));
-  col = mix(col, mtnCol, mtn * uMountainAmt);
+
+  // far range: high, hazy peaks catching the last warm light on their tops
+  float rFar = fbm(hz * 1.55 + vec2(2.3, 7.1), 4) * 0.68
+             + fbm(hz * 3.9 + vec2(8.4, 1.2), 3) * 0.32;
+  float topFar = 0.018 + rFar * 0.105;
+  float mFar = (1.0 - smoothstep(topFar - 0.008, topFar + 0.001, t)) * smoothstep(0.0, 0.004, t);
+  vec3 farCol = mix(uLow, uMountain, 0.46);
+  farCol = mix(farCol, uMountain * 0.94, smoothstep(0.0, topFar, t) * 0.42);
+  farCol += uSunColor * 0.08 * smoothstep(topFar * 0.7, topFar, t);
+  col = mix(col, farCol, mFar * uMountainAmt * 0.72);
+
+  // near ridge: lower, darker, gives the horizon a second layer of depth
+  float rNear = fbm(hz * 5.4 + vec2(11.0, 4.0), 4) * 0.66
+              + fbm(hz * 12.5 + vec2(3.0, 9.0), 3) * 0.34;
+  float topNear = 0.004 + rNear * 0.052;
+  float mNear = (1.0 - smoothstep(topNear - 0.004, topNear + 0.0007, t)) * smoothstep(0.0, 0.003, t);
+  vec3 nearCol = mix(uMountain, uHigh, 0.40);
+  nearCol = mix(nearCol, uMountain * 0.82, smoothstep(0.0, topNear, t) * 0.35);
+  col = mix(col, nearCol, mNear * uMountainAmt);
+
+  // ---- subtle warm shafts around the sunset point ------------------------
+  float az = atan(dir.z, dir.x);
+  float sunAz = atan(uSunDir.z, uSunDir.x);
+  float shaft = pow(max(0.0, cos((az - sunAz) * 7.0 + 0.7)), 5.0);
+  col += uSunColor * shaft * 0.06 * pow(max(sunDot, 0.0), 3.0)
+       * smoothstep(0.02, 0.30, t) * (1.0 - smoothstep(0.30, 0.75, t));
 
   // ---- cirrus streaks ----------------------------------------------------
   vec2 cp = dir.xz / max(dir.y + 0.30, 0.05);
@@ -101,19 +121,23 @@ void main() {
   vec2 warp = vec2(fbm(p * 0.55 + 4.7, 3), fbm(p * 0.55 + 12.1, 3)) - 0.5;
   vec2 q = p + warp * 0.55;
 
-  float d = fbm(q, 5);
-  float billow = smoothstep(0.435, 0.60, d);
+  // extra high-frequency detail breaks up the big soft blobs into pillowy
+  // cumulus heads rather than one smooth mask
+  float d = fbm(q, 5) + 0.085 * (fbm(q * 2.9 + 13.1, 3) - 0.5);
+  float billow = smoothstep(0.46, 0.585, d);
 
   // sunward density difference gives the puffs a lit and a shaded side
-  float dSun = fbm(q + uSunDir.xz * 0.35 + vec2(0.0, 0.05), 4);
-  float lit = clamp(0.5 + (d - dSun) * 7.0, 0.0, 1.0);
+  float dSun = fbm(q + uSunDir.xz * 0.38 + vec2(0.0, 0.06), 4)
+             + 0.05 * (fbm((q + 3.7) * 2.9, 3) - 0.5);
+  float lit = clamp(0.48 + (d - dSun) * 8.5, 0.0, 1.0);
 
   float band = smoothstep(-0.02, 0.07, t) * (1.0 - smoothstep(0.55, 1.0, t) * 0.72);
-  vec3 cloudCol = mix(uCloudShadow, uCloudLit, lit);
+  vec3 cloudCol = mix(uCloudShadow * 0.92, uCloudLit, lit);
 
-  // silver lining toward the sun, warm underside near the horizon
-  float rim = smoothstep(0.46, 0.60, d) * (1.0 - smoothstep(0.60, 0.86, d));
-  cloudCol += uSunColor * rim * pow(max(sunDot, 0.0), 4.0) * 0.5;
+  // warm light catching the sunward faces + silver lining toward the sun
+  cloudCol += uSunColor * lit * pow(max(sunDot, 0.0), 2.0) * 0.12;
+  float rim = smoothstep(0.47, 0.60, d) * (1.0 - smoothstep(0.60, 0.86, d));
+  cloudCol += uSunColor * rim * pow(max(sunDot, 0.0), 4.0) * 0.62;
   cloudCol = mix(cloudCol, uHorizon * 1.05, (1.0 - smoothstep(0.0, 0.28, t)) * 0.42);
 
   col = mix(col, cirCol, cir * uCirrus * 0.7);
@@ -141,7 +165,7 @@ export class Sky {
       uCloudLit: { value: new THREE.Color('#ffd7ac') },
       uCloudShadow: { value: new THREE.Color('#7b6a90') },
       uMountain: { value: new THREE.Color('#8f7c9e') },
-      uMountainAmt: { value: 0.55 },
+      uMountainAmt: { value: 0.72 },
       uSunDir: { value: new THREE.Vector3(0, 0.909, 0).normalize() },
       uTime: { value: 0 },
       uCoverage: { value: 0.9 },

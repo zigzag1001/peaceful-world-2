@@ -90,20 +90,20 @@ export function createVergeFields(scene) {
       }
 
       // flower clumps, mostly just off the edge
-      if (rng() < 0.72) {
-        const base = 1.15 + rng() * 2.0;
+      if (rng() < 0.86) {
+        const base = 1.15 + rng() * 2.1;
         const cx = x + nx * side * base;
         const cz = z + nz * side * base;
-        const n = 3 + ((rng() * 4) | 0);
+        const n = 4 + ((rng() * 4) | 0);
         const c = BLOOMS[(rng() * BLOOMS.length) | 0];
         for (let k = 0; k < n; k++) {
-          const jx = cx + (rng() - 0.5) * 0.9;
-          const jz = cz + (rng() - 0.5) * 0.9;
+          const jx = cx + (rng() - 0.5) * 1.0;
+          const jz = cz + (rng() - 0.5) * 1.0;
           const shift = 0.85 + rng() * 0.3;
           bloom.pos.push(jx, terrainHeight(jx, jz) - 0.02, jz);
           bloom.rot.push(rng() * Math.PI * 2);
-          bloom.height.push(0.36 + rng() * 0.50);
-          bloom.width.push(0.10 + rng() * 0.07);
+          bloom.height.push(0.44 + rng() * 0.52);
+          bloom.width.push(0.14 + rng() * 0.11);
           bloom.phase.push(rng() * 6.283);
           bloom.tint.push(c[0] * shift, c[1] * shift, c[2] * shift);
         }
@@ -141,8 +141,28 @@ export function createFieldFlowers(scene) {
   const avoid = [LANDMARKS.cottage, LANDMARKS.hall, LANDMARKS.lodge,
     LANDMARKS.windmill, LANDMARKS.silo, LANDMARKS.tree];
 
+  const FIELD_BLOOMS = [BLOOMS[0], BLOOMS[2], BLOOMS[3], BLOOMS[4], BLOOMS[5]];
+  const addDrift = (cx, cz, c, spreadFrac = 1) => {
+    const spread = (2.2 + rng() * 2.9) * spreadFrac;
+    const n = 24 + ((rng() * 34) | 0);
+    for (let k = 0; k < n; k++) {
+      const rr = Math.sqrt(rng()) * spread;
+      const aa = rng() * Math.PI * 2;
+      const x = cx + Math.cos(aa) * rr * 1.3;
+      const z = cz + Math.sin(aa) * rr;
+      if (pathDistance(x, z) < 3.2) continue;
+      const shift = 0.86 + rng() * 0.28;
+      list.pos.push(x, terrainHeight(x, z) - 0.05, z);
+      list.rot.push(rng() * Math.PI * 2);
+      list.height.push(1.32 + rng() * 0.62);
+      list.width.push(0.22 + rng() * 0.14);
+      list.phase.push(rng() * 6.283);
+      list.tint.push(c[0] * shift, c[1] * shift, c[2] * shift);
+    }
+  };
+
   let placed = 0;
-  for (let tries = 0; tries < 600 && placed < 64; tries++) {
+  for (let tries = 0; tries < 900 && placed < 96; tries++) {
     const a = rng() * Math.PI * 2;
     const r = 16 + Math.sqrt(rng()) * 152;
     const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
@@ -150,25 +170,19 @@ export function createFieldFlowers(scene) {
     let ok = true;
     for (const l of avoid) if (Math.hypot(cx - l.x, cz - l.z) < l.r + 5) ok = false;
     if (!ok) continue;
-
-    const FIELD_BLOOMS = [BLOOMS[0], BLOOMS[2], BLOOMS[3], BLOOMS[4], BLOOMS[5]];
-    const c = FIELD_BLOOMS[(rng() * FIELD_BLOOMS.length) | 0];
-    const spread = 2.0 + rng() * 3.2;
-    const n = 16 + ((rng() * 24) | 0);
-    for (let k = 0; k < n; k++) {
-      const rr = Math.sqrt(rng()) * spread;
-      const aa = rng() * Math.PI * 2;
-      const x = cx + Math.cos(aa) * rr * 1.3;
-      const z = cz + Math.sin(aa) * rr;
-      const shift = 0.86 + rng() * 0.28;
-      list.pos.push(x, terrainHeight(x, z) - 0.05, z);
-      list.rot.push(rng() * Math.PI * 2);
-      list.height.push(1.30 + rng() * 0.55);
-      list.width.push(0.17 + rng() * 0.10);
-      list.phase.push(rng() * 6.283);
-      list.tint.push(c[0] * shift, c[1] * shift, c[2] * shift);
-    }
+    addDrift(cx, cz, FIELD_BLOOMS[(rng() * FIELD_BLOOMS.length) | 0]);
     placed++;
+  }
+
+  // a few guaranteed drifts flanking the spawn path so colour reads from the
+  // opening view instead of relying on the scatter landing nearby
+  const spawnDrifts = [
+    [15, 16, 2], [-13, 15, 3], [20, 3, 4], [-18, -8, 0],
+    [26, 27, 2], [-11, 28, 1], [9, -5, 3], [-8, -27, 4],
+  ];
+  for (const [x, z, ci] of spawnDrifts) {
+    if (pathDistance(x, z) < 6) continue;
+    addDrift(x, z, FIELD_BLOOMS[ci % FIELD_BLOOMS.length], 0.8);
   }
 
   const mat = makeGrassMaterial({ base: '#42522a', tip: '#ffffff' });
@@ -176,7 +190,7 @@ export function createFieldFlowers(scene) {
   mat.uniforms.uFadeEnd.value = 1000;
   mat.uniforms.uRampA.value = 0.58;
   mat.uniforms.uRampB.value = 0.90;
-  mat.uniforms.uSat.value = 1.5;
+  mat.uniforms.uSat.value = 1.55;
   mat.uniforms.uWindStrength.value = 0.4;
 
   const m = instanceMesh(flowerGeometry(), mat, list);

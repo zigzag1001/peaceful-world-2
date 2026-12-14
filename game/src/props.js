@@ -6,7 +6,7 @@ import { makeRng, clamp } from './util.js';
 
 export const propMaterial = new THREE.MeshLambertMaterial({
   vertexColors: true,
-  flatShading: true,
+  flatShading: false,
   emissive: new THREE.Color('#3b3a2c'),
   emissiveIntensity: 0.22,
 });
@@ -14,9 +14,9 @@ export const propMaterial = new THREE.MeshLambertMaterial({
 const COL = {
   trunk: new THREE.Color('#4a3a2e'),
   trunkDark: new THREE.Color('#332821'),
-  leafDark: new THREE.Color('#48582f'),
-  leafMid: new THREE.Color('#64793c'),
-  leafLit: new THREE.Color('#93a854'),
+  leafDark: new THREE.Color('#41512b'),
+  leafMid: new THREE.Color('#6a8040'),
+  leafLit: new THREE.Color('#a5b85d'),
   leafGold: new THREE.Color('#b98a3d'),
   wood: new THREE.Color('#6b5238'),
   woodDark: new THREE.Color('#503c2a'),
@@ -139,7 +139,7 @@ export function makeTree(rng, opts = {}) {
     const g = new THREE.IcosahedronGeometry(radius, detail);
     const p = g.attributes.position;
     for (let vi = 0; vi < p.count; vi++) {
-      const s = 0.80 + rng() * 0.40;
+      const s = 0.88 + rng() * 0.24;
       p.setXYZ(vi, p.getX(vi) * s, p.getY(vi) * s * squash, p.getZ(vi) * s);
     }
     g.translate(px, py, pz);
@@ -159,7 +159,7 @@ export function makeTree(rng, opts = {}) {
   };
 
   // core mass — subdivided, this is what the eye lands on
-  const coreCount = 3 + (rng() * 3 | 0);
+  const coreCount = 4 + (rng() * 3 | 0);
   for (let i = 0; i < coreCount; i++) {
     const u = rng() * Math.PI * 2;
     const rad = canopyR * rng() * 0.42;
@@ -167,55 +167,56 @@ export function makeTree(rng, opts = {}) {
       Math.cos(u) * rad + lean * 0.6,
       canopyY + (rng() - 0.5) * canopyR * 0.55,
       Math.sin(u) * rad,
-      canopyR * (0.24 + rng() * 0.13),
+      canopyR * (0.20 + rng() * 0.10),
       2,
       0.88,
     );
   }
 
-  // outer shell — the leafy outline
-  const shellCount = 12 + (rng() * 5 | 0);
+  // outer shell — many smaller leafy lobes, so the crown reads as a rounded
+  // tree rather than a few giant faceted chunks with gaps between them
+  const shellCount = 22 + (rng() * 7 | 0);
   for (let i = 0; i < shellCount; i++) {
     const u = (i / shellCount) * Math.PI * 2 + rng() * 0.4;
     const v = 0.10 + rng() * 0.84;
-    const ring = Math.sin(v * Math.PI) * (0.92 + rng() * 0.22);
+    const ring = Math.sin(v * Math.PI) * (0.90 + rng() * 0.20);
     clump(
       Math.cos(u) * canopyR * ring + lean * 0.6,
-      canopyY + (v - 0.45) * canopyR * 1.1,
+      canopyY + (v - 0.45) * canopyR * 1.08,
       Math.sin(u) * canopyR * ring,
-      canopyR * (0.30 + rng() * 0.15),
+      canopyR * (0.19 + rng() * 0.10),
       1,
-      0.80 + rng() * 0.2,
+      0.84 + rng() * 0.16,
     );
   }
 
   // skirt: lower lobes that droop past the crown, so the canopy meets the
   // branches instead of floating above them
-  const skirtCount = 5 + (rng() * 3 | 0);
+  const skirtCount = 8 + (rng() * 4 | 0);
   for (let i = 0; i < skirtCount; i++) {
     const u = (i / skirtCount) * Math.PI * 2 + rng() * 0.5;
-    const ring = 0.95 + rng() * 0.25;
+    const ring = 0.93 + rng() * 0.22;
     clump(
       Math.cos(u) * canopyR * ring + lean * 0.6,
-      canopyY - canopyR * (0.34 + rng() * 0.28),
+      canopyY - canopyR * (0.34 + rng() * 0.26),
       Math.sin(u) * canopyR * ring,
-      canopyR * (0.22 + rng() * 0.14),
+      canopyR * (0.15 + rng() * 0.10),
       1,
       0.9,
     );
   }
 
   // ragged tufts, so the silhouette is broken rather than a clean dome
-  const tuftCount = 9 + (rng() * 5 | 0);
+  const tuftCount = 14 + (rng() * 7 | 0);
   for (let i = 0; i < tuftCount; i++) {
     const u = rng() * Math.PI * 2;
     const v = rng();
-    const ring = Math.sin(v * Math.PI) * (1.02 + rng() * 0.22);
+    const ring = Math.sin(v * Math.PI) * (1.02 + rng() * 0.20);
     clump(
       Math.cos(u) * canopyR * ring + lean * 0.6,
-      canopyY + (v - 0.42) * canopyR * 1.2,
+      canopyY + (v - 0.42) * canopyR * 1.18,
       Math.sin(u) * canopyR * ring,
-      canopyR * (0.13 + rng() * 0.10),
+      canopyR * (0.10 + rng() * 0.08),
       1,
       1.0,
     );

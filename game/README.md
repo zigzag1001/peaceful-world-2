@@ -52,8 +52,8 @@ and a HUD line of ring counts, queue length and chunks mid-dissolve.
 The panel footer links to the source on GitHub
 (https://github.com/zigzag1001/peaceful-world-2).
 
-The game opens **inside the field at sunset** (sun just below the horizon), with
-the wheat at its highest density and the renderer at 75 % resolution — the paint
+The game opens **inside the field at sunset** (sun low on the horizon, about 2°
+above it), with the wheat at its highest density and the renderer at 75 % resolution — the paint
 filter hides the softness, and it is what makes a 250k-clump field comfortable.
 
 The light does **not** drift on its own: the sky stays exactly where you leave
@@ -81,13 +81,13 @@ game/
     field.js          chunked streaming instanced fields (wheat, wildflowers)
     props.js          procedural trees, fences, windmill, silo, bench, hay bales
     worldScene.js     assembles the static world, places landmarks
-    houses.js         loads the three TRELLIS.2 house GLBs
+    houses.js         builds the painted farmhouse, red barn and timber lodge
     fireflies.js      additive point sprites (fireflies + drifting motes)
     post.js           Kuwahara brush pass + bloom + grade + grain
     player.js         the walker: look, move, terrain follow, head bob
     audio.js          procedural wind, grass rustle, crickets, birds, chimes + music bed
     util.js           noise, fbm, path sampling, seeded RNG
-  assets/houses/      house1..3.glb (optimised, see below)
+  assets/houses/      archived TRELLIS.2 source models (not loaded by the game)
   assets/ui/          loading.jpg — the blurred spawn view behind the loader
   assets/fonts/       alagard.ttf — the pixel blackletter used by all UI text
   vendor/             three.js r169 module + GLTFLoader + BufferGeometryUtils
@@ -202,24 +202,24 @@ past ~15 m they thin into pale slivers.
 distance, so props use painted contact-shadow decals and vertex-shaded grass
 instead. That is also what keeps 3M triangles + post affordable.
 
-## The house assets
+## The farm buildings
 
-`assets/houses/house*.glb` come from TRELLIS.2 image-to-3D on the local 3060
-(see `../houses/game/README.md`). They were then made web-ready:
+The houses are built procedurally in `houses.js` as merged, vertex-coloured
+meshes: a cream farmhouse with a terracotta gable roof, porch, shutters and
+chimney; a red barn with white-trimmed double doors, a small side annex and a
+cupola; and a timber lodge with a deep gable roof, cupola and warm windows.
+Each building gets a cleared yard ring in `world.js` so wheat does not swallow
+its porch and doors, and lit windows plus a soft lamp glow carry it into dusk.
 
-1. `tools/simplify.mjs` — gltf-transform + meshoptimizer, ~18 % of the faces
-   (80k → 17–22k tris).
-2. `tools/glb_paint.py` — keeps only the base-colour texture, downsamples it to
-   512² JPEG, drops normal/ORM maps, forces metallic 0 / roughness 1, and
-   re-grounds the pivot to bottom-centre.
-
-Result: 1.2–1.5 MB each instead of 6.6–7.3 MB, and they read as painted masses
-rather than photogrammetry.
+The earlier TRELLIS.2 image-to-3D GLBs remain in `assets/houses/` as archive
+only — they read as fantasy tree stumps and ruins, which did not match the
+painterly farmhouse references, so the game no longer loads them.
 
 ## Tuning it
 
 * `atmosphere.js` — the `KEYS` array is the whole palette; edit a keyframe to
-  change the mood. `this.speed = 1/900` is the descent rate.
+  change the mood. The light is static — the pause-menu slider calls
+  `setPhase()` to move through the keyframes.
 * `world.js` — `terrainHeight` (hills), `wheatDensity`, `ripeness` (gold/green
   patches), `flowerDensity`.
 * `world.js` — `LANDMARKS` (spawn, cottage, hall, lodge, windmill, silo, tree,
@@ -237,10 +237,8 @@ rather than photogrammetry.
 
 ## Known rough edges
 
-* The cottage GLB includes its own garden/terrain disc (a TRELLIS artefact), so
-  it is sunk 12 cm into the ground and hidden by wheat.
-* House 2's stonework has real holes where its arches are; it reads as a ruin up
-  close.
+* The farm buildings are stylised low-poly geometry with vertex colours, not
+  scanned or hand-painted textures.
 * Distant wheat is fake: past ~124 m you see terrain painted with the wheat
   colour and fog, not blades.
 * Grass is regenerated on the main thread; teleporting far rebuilds ~400 chunks

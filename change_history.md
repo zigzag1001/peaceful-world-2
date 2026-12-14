@@ -44,6 +44,10 @@ committed as the baseline.
 | Look | Sharper default image | The game opens at a higher render resolution. |
 | Interface | Short-window fix | The discovery note no longer covers the movement hints on small windows. |
 | Debug | LOD visualisation | A settings toggle paints each streaming chunk by its level of detail, draws the chunk grid, and reports ring counts in the HUD. |
+| World | Painted farm buildings | Replaced the fantasy tree-stump GLB houses with procedural cream farmhouse, red barn and timber lodge buildings, with porches, barn doors, cupolas, lit windows and cleared farmyards. |
+| Look | Layered horizon and sunset | Added rolling outer hills, two layered mountain ranges in the sky shader, stronger warm cloud rims / light shafts, and moved the default light to a low visible sunset (2° sun). |
+| World | Fuller trees and meadows | Trees now use many smaller, smoothly shaded canopy lobes; wildflower drifts are roughly half again as numerous and larger, with guaranteed colour drifts near the spawn path. |
+| Look | Loading image refreshed | Re-shot `assets/ui/loading.jpg` from the updated spawn view. |
 
 ## Corrections made along the way
 

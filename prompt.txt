@@ -1,0 +1,3 @@
+(attached ./references folder with images of aesthetics im aiming for)
+
+These are the references for the games aesthetics. Im looking to create a beautiful, serene atmosphere. Twilight to sunset. Quiet, some crickets, blowing breeze, rustling grass. Neck high wheat field, rolling hills. Not going for realism, rather a simpler painterly aesthetic. Maybe an optional minimal shader to soften the visuals. Designed to be slow, peaceful and explorational. Use three.js.

@@ -20,12 +20,18 @@ uniform vec3 uCloudLit, uCloudShadow, uMountain;
 uniform float uMountainAmt;
 uniform vec3 uSunDir;
 uniform float uTime, uCoverage, uCirrus, uStarAmt;
+uniform float uAurora, uGalaxy, uStarDensity, uSunDisc, uSunBoost;
 uniform vec2 uCloudDrift;
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
+}
+float hash31(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
 }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -58,21 +64,51 @@ void main() {
   float sunDot = dot(dir, uSunDir);
 
   // ---- stars (only high up, only when the sky darkens) -------------------
-  if (uStarAmt > 0.001 && t > 0.12) {
-    // Cells near-square in angle: use the elevation angle (not dir.y, which is
-    // sin(el) and squashes the cell vertically by cos(el) — that stretched
-    // every star into a horizontal dash, worst near the zenith).
-    float el = asin(clamp(dir.y, -1.0, 1.0));
-    float cs = max(0.25, cos(el));
-    vec2 sp = vec2(atan(dir.z, dir.x) * cs, el) * 40.0;
-    vec2 cell = floor(sp);
-    vec2 jit = (vec2(hash21(cell + 3.0), hash21(cell + 5.0)) - 0.5) * 0.62;
+  if (uStarAmt > 0.001 && t > 0.02) {
+    // A 3D grid sampled by the view direction: unlike the old azimuth /
+    // elevation grid this has no atan branch cut and no pole stretching, so
+    // the star field wraps the dome without a meridian seam.
+    vec3 sp = dir * 38.0;
+    vec3 cell = floor(sp);
+    vec3 jit = (vec3(hash31(cell + 1.3), hash31(cell + 4.7), hash31(cell + 9.1)) - 0.5) * 0.62;
     float d = length(fract(sp) - 0.5 - jit);
     float core = 1.0 - smoothstep(0.10, 0.30, d);
-    float r = hash21(cell);
-    float star = step(0.978, r) * pow(hash21(cell + 7.0), 2.0) * core * 1.35;
+    float r = hash31(cell + 2.1);
+    float star = step(uStarDensity, r) * pow(hash31(cell + 7.0), 2.0) * core * 1.6;
     float twinkle = 0.65 + 0.35 * sin(uTime * 1.7 + r * 40.0);
-    col += vec3(0.75, 0.85, 1.0) * star * twinkle * uStarAmt * smoothstep(0.12, 0.55, t);
+    col += vec3(0.75, 0.85, 1.0) * star * twinkle * uStarAmt * smoothstep(0.02, 0.38, t);
+  }
+
+  // ---- milky way haze (winter nights) ------------------------------------
+  if (uGalaxy > 0.001 && uStarAmt > 0.1 && t > 0.10) {
+    vec3 gAxis = normalize(vec3(0.35, 0.50, -0.79));
+    float gd = dot(dir, gAxis) / 0.21;
+    float band = exp(-gd * gd);
+    float cloud = fbm(dir.xz * 4.2 + vec2(dir.y * 2.0 + 9.3, 4.1), 4);
+    float dust = smoothstep(0.34, 0.76, cloud);
+    vec3 gcol = mix(vec3(0.52, 0.50, 0.88), vec3(0.94, 0.74, 0.86), 0.5 + 0.5 * dir.y);
+    col += gcol * dust * band * uGalaxy * uStarAmt * smoothstep(0.12, 0.38, t) * 0.16;
+  }
+
+  // ---- aurora ribbons (winter twilight) -----------------------------------
+  if (uAurora > 0.001 && t > 0.02) {
+    float az = atan(dir.z, dir.x);
+    // Every term is periodic in azimuth (integer multiples of az), so the
+    // atan branch cut disappears instead of leaving a meridian seam.
+    float warp = sin(az * 3.0 + uTime * 0.045) * 0.6
+               + sin(az * 5.0 - uTime * 0.03) * 0.25;
+    float bandCenter = 0.27 + 0.06 * sin(az * 2.0 + warp * 1.7);
+    float bd = (t - bandCenter) / 0.09;
+    float band = exp(-bd * bd);
+    float curtain = 0.5 + 0.5 * sin(az * 18.0 + sin(t * 17.0 + uTime * 0.22 + az * 3.0) * 1.3 + uTime * 0.15);
+    curtain = pow(curtain, 2.2);
+    float ray = 0.5 + 0.5 * sin(az * 43.0 - uTime * 0.11 + warp * 5.0);
+    float shimmer = 0.72 + 0.28 * sin(uTime * 0.37 + az * 4.0);
+    vec3 acol = mix(vec3(0.30, 0.95, 0.62), vec3(0.48, 0.42, 1.0),
+                    smoothstep(bandCenter, bandCenter + 0.24, t));
+    float a = band * (0.16 + 0.70 * curtain * (0.50 + 0.45 * ray)) * shimmer;
+    a *= smoothstep(0.02, 0.15, t) * (1.0 - smoothstep(0.55, 0.95, t));
+    col += acol * a * uAurora * 1.05;
   }
 
   // ---- sun glow ----------------------------------------------------------
@@ -144,8 +180,8 @@ void main() {
   col = mix(col, cloudCol, billow * band * uCoverage);
 
   // ---- sun disc (drawn over the clouds' glow, under the thick ones) ------
-  float disc = smoothstep(0.99955, 0.99975, sunDot);
-  col += uSunCore * disc * 2.2 * (1.0 - billow * uCoverage * 0.85);
+  float disc = smoothstep(1.0 - 0.00045 * uSunDisc, 1.0 - 0.00025 * uSunDisc, sunDot);
+  col += uSunCore * disc * 2.2 * uSunBoost * (1.0 - billow * uCoverage * 0.85);
   col += uSunColor * pow(max(sunDot, 0.0), 900.0) * 0.6;
 
   gl_FragColor = vec4(col, 1.0);
@@ -171,6 +207,11 @@ export class Sky {
       uCoverage: { value: 0.9 },
       uCirrus: { value: 0.55 },
       uStarAmt: { value: 0.0 },
+      uAurora: { value: 0.0 },
+      uGalaxy: { value: 0.0 },
+      uStarDensity: { value: 0.978 },
+      uSunDisc: { value: 1.0 },
+      uSunBoost: { value: 1.0 },
       uCloudDrift: { value: new THREE.Vector2(0, 0) },
     };
 

@@ -1,6 +1,7 @@
 // Terrain: heightfield mesh, painterly vertex colours, procedural ground texture.
 import * as THREE from 'three';
-import { terrainHeight, pathDistance, ripeness, slope, wheatDensity, WORLD_SIZE } from './world.js';
+import { terrainHeight, pathDistance, ripeness, slope, wheatDensity, snowRelief, LANDMARKS, WORLD_SIZE } from './world.js';
+import { IS_WINTER } from './level.js';
 import { fbm, smoothstep, clamp, lerp, makeRng } from './util.js';
 
 const C = {
@@ -13,6 +14,17 @@ const C = {
   dirtDark: new THREE.Color('#a07a4f'),
   shadow: new THREE.Color('#6d7c46'),
   wheat: new THREE.Color('#c9a35c'),
+};
+
+// winter palette: snow picks up the sky - bright lavender-white on the drifts,
+// blue in the creases, a little warm at the wind-scoured tops
+const W = {
+  snow: new THREE.Color('#f8faff'),
+  snowBlue: new THREE.Color('#dbe4f6'),
+  snowWarm: new THREE.Color('#f9eef1'),
+  shadow: new THREE.Color('#a0b0d6'),
+  path: new THREE.Color('#c8d3ea'),
+  pond: new THREE.Color('#8195be'),
 };
 
 // ---------------------------------------------------------------- ground texture
@@ -139,7 +151,161 @@ export function makeGroundTextures(size = 512, seed = 7) {
   return { map, normalMap, mean: sum / (N * N) };
 }
 
+// ---------------------------------------------------------------- snow texture
+// A soft, tileable snow surface: wind-carved ripples in the normal map and an
+// almost-white albedo with faint blue grain and sparse glints.
+const SNOW_TILE_METERS = 5.5;
+
+export function makeSnowTextures(size = 512, seed = 19) {
+  const N = size;
+  const height = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const u = (x / N) * 4, v = (y / N) * 4;
+      const broad = tileFbm(u, v, 4, 4);
+      const puffs = tileFbm(u * 2, v * 2, 8, 4);
+      const fine = tileFbm(u * 4, v * 4, 16, 3);
+      const phase = (x / N) * Math.PI * 2 * 5 + (y / N) * Math.PI * 2 * 2 + broad * 5.0;
+      const ripple = 0.5 + 0.5 * Math.sin(phase + fine * 2.0);
+      height[y * N + x] = clamp(broad * 0.40 + puffs * 0.34 + ripple * 0.10 + fine * 0.16, 0, 1);
+    }
+  }
+
+  const albedo = document.createElement('canvas');
+  albedo.width = albedo.height = N;
+  const actx = albedo.getContext('2d');
+  const aimg = actx.createImageData(N, N);
+  let sum = 0;
+  for (let i = 0; i < N * N; i++) {
+    const h = clamp(height[i], 0, 1);
+    const v = 182 + 76 * h;
+    const p = i * 4;
+    aimg.data[p] = v * 0.976;
+    aimg.data[p + 1] = v * 0.988;
+    aimg.data[p + 2] = Math.min(255, v * 1.02);
+    aimg.data[p + 3] = 255;
+    sum += v / 255;
+  }
+  // a sparse polish of glints so the low sun finds the snow
+  const rng = makeRng(seed);
+  for (let i = 0; i < 1400; i++) {
+    const x = (rng() * N) | 0, y = (rng() * N) | 0;
+    const p = (y * N + x) * 4;
+    const add = 22 + rng() * 30;
+    aimg.data[p] = Math.min(255, aimg.data[p] + add);
+    aimg.data[p + 1] = Math.min(255, aimg.data[p + 1] + add);
+    aimg.data[p + 2] = Math.min(255, aimg.data[p + 2] + add);
+  }
+  actx.putImageData(aimg, 0, 0);
+
+  const normal = document.createElement('canvas');
+  normal.width = normal.height = N;
+  const nctx = normal.getContext('2d');
+  const nimg = nctx.createImageData(N, N);
+  const SLOPE = 3.8;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const xl = ((x - 1) + N) % N, xr = ((x + 1) % N);
+      const yu = ((y - 1) + N) % N, yd = ((y + 1) % N);
+      const hl = height[y * N + xl], hr = height[y * N + xr];
+      const hu = height[yu * N + x], hd = height[yd * N + x];
+      const nx = (hl - hr) * SLOPE;
+      const ny = (hu - hd) * SLOPE;
+      const len = Math.hypot(nx, ny, 1) || 1;
+      const p = (y * N + x) * 4;
+      nimg.data[p] = (nx / len * 0.5 + 0.5) * 255;
+      nimg.data[p + 1] = (ny / len * 0.5 + 0.5) * 255;
+      nimg.data[p + 2] = (1 / len * 0.5 + 0.5) * 255;
+      nimg.data[p + 3] = 255;
+    }
+  }
+  nctx.putImageData(nimg, 0, 0);
+
+  const rep = WORLD_SIZE / SNOW_TILE_METERS;
+  const map = new THREE.CanvasTexture(albedo);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(rep, rep);
+  map.anisotropy = 8;
+
+  const normalMap = new THREE.CanvasTexture(normal);
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(rep, rep);
+  normalMap.anisotropy = 8;
+
+  return { map, normalMap, mean: sum / (N * N) };
+}
+
+function createWinterTerrain(segments = 260) {
+  const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, segments, segments);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const h = terrainHeight(x, z);
+    pos.setY(i, h);
+
+    const sl = slope(x, z);
+    const n1 = fbm(x * 0.033, z * 0.033, 3);
+    const n2 = fbm(x * 0.105 + 5, z * 0.105 - 9, 2);
+    const relief = snowRelief(x, z);
+    const puff = smoothstep(-0.42, 0.52, relief);
+    const mottle = fbm(x * 0.30 + 11.7, z * 0.30 - 6.1, 2);
+
+    tmp.copy(W.snowBlue).lerp(W.snow, smoothstep(0.32, 0.70, n1));
+    tmp.lerp(W.snowWarm, smoothstep(0.55, 0.90, n2) * 0.45);
+    // raised powder pillows read brighter; the hollows dip into blue shade
+    tmp.lerp(W.snow, puff * 0.46);
+    tmp.lerp(W.shadow, (1 - puff) * 0.28);
+    tmp.lerp(W.snowBlue, smoothstep(0.52, 0.86, mottle) * 0.16);
+    // shade steep faces; crests catch a touch more light
+    tmp.lerp(W.shadow, clamp(sl * 1.35, 0, 0.48));
+    tmp.lerp(W.snow, smoothstep(0.02, 0.12, sl) * 0.16);
+
+    // packed snow under the trail ribbon
+    const pd = pathDistance(x, z);
+    const pathW = 1.05 + n2 * 0.55;
+    const pMask = 1 - smoothstep(pathW, pathW + 1.25, pd);
+    if (pMask > 0.001) tmp.lerp(W.path, pMask * 0.55);
+
+    // the hollow's basin shows a little dark ice through the snow
+    const dh = Math.hypot(x - LANDMARKS.hollow.x, z - LANDMARKS.hollow.z);
+    if (dh < 20) tmp.lerp(W.pond, (1 - smoothstep(10, 20, dh)) * 0.50);
+
+    const r = Math.hypot(x, z);
+    tmp.lerp(W.shadow, smoothstep(200, 250, r) * 0.32);
+
+    const d = 0.95 + 0.10 * fbm(x * 0.6, z * 0.6, 1);
+    colors[i * 3 + 0] = tmp.r * d;
+    colors[i * 3 + 1] = tmp.g * d;
+    colors[i * 3 + 2] = tmp.b * d;
+  }
+
+  const ground = makeSnowTextures(512, 19);
+  const comp = 1 / Math.max(0.5, ground.mean);
+  for (let i = 0; i < colors.length; i++) colors[i] = Math.min(1, colors[i] * comp);
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+
+  const mat = new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    map: ground.map,
+    normalMap: ground.normalMap,
+  });
+  mat.normalScale.set(1.5, 1.5);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = false;
+  mesh.name = 'terrain';
+  return mesh;
+}
+
 export function createTerrain(segments = 260) {
+  if (IS_WINTER) return createWinterTerrain(segments);
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, segments, segments);
   geo.rotateX(-Math.PI / 2);
 
@@ -215,15 +381,16 @@ export function createTerrain(segments = 260) {
 }
 
 // soft dark decal under props, drawn as a flat disc slightly above ground
-export function createGroundShadow(radius = 3, opacity = 0.35) {
+export function createGroundShadow(radius = 3, opacity = 0.35, tint = [22, 26, 20]) {
   const size = 64;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
   const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, `rgba(22,26,20,${opacity})`);
-  g.addColorStop(0.55, `rgba(22,26,20,${opacity * 0.55})`);
-  g.addColorStop(1, 'rgba(22,26,20,0)');
+  const [tr, tg, tb] = tint;
+  g.addColorStop(0, `rgba(${tr},${tg},${tb},${opacity})`);
+  g.addColorStop(0.55, `rgba(${tr},${tg},${tb},${opacity * 0.55})`);
+  g.addColorStop(1, `rgba(${tr},${tg},${tb},0)`);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(canvas);

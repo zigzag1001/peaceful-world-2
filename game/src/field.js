@@ -1,8 +1,8 @@
 // Streaming chunked instanced fields. Chunks are generated deterministically
 // from the world functions, so they can be rebuilt at a different LOD cheaply.
 import * as THREE from 'three';
-import { clumpGeometry, flowerGeometry, makeGrassMaterial } from './grass.js';
-import { terrainHeight, wheatDensity, flowerDensity, ripeness } from './world.js';
+import { clumpGeometry, flowerGeometry, sedgeGeometry, makeGrassMaterial } from './grass.js';
+import { terrainHeight, wheatDensity, flowerDensity, winterSedgeDensity, ripeness } from './world.js';
 import { makeRng } from './util.js';
 
 const CELL = 14;
@@ -331,6 +331,138 @@ export const flowerScatter = {
     return true;
   },
 };
+
+// ---------------------------------------------------------------- winter
+// dry stalks and frosted seed heads poking through the snow: the same
+// streaming machinery, far fewer instances, no crop canopy
+export const winterGrassScatter = {
+  kind: 'winter-grass',
+  fn(x, z, rng, out) {
+    const d = wheatDensity(x, z);
+    if (rng() > d * 0.92) return false;
+    const y = terrainHeight(x, z);
+    const tall = 0.24 + rng() * 0.52;
+    const v = 0.88 + rng() * 0.22;
+    out.pos.push(x, y, z);
+    out.rot.push(rng() * Math.PI * 2);
+    out.height.push(tall);
+    out.width.push(0.042 + rng() * 0.03);
+    out.phase.push(rng() * 6.283);
+    // straw / sedge, some blades holding a dusting of snow
+    const frosted = rng() < 0.22 ? 1 : 0;
+    out.tint.push(
+      (0.94 + 0.12 * rng()) * v + frosted * 0.13,
+      (0.84 + 0.10 * rng()) * v + frosted * 0.14,
+      (0.64 + 0.14 * rng()) * v + frosted * 0.19,
+    );
+    return true;
+  },
+};
+
+export const winterFrostScatter = {
+  kind: 'winter-frost',
+  fn(x, z, rng, out) {
+    const d = flowerDensity(x, z);
+    if (rng() > d * 0.44) return false;
+    const y = terrainHeight(x, z);
+    const tint = [
+      0.78 + rng() * 0.18,
+      0.86 + rng() * 0.16,
+      0.94 + rng() * 0.12,
+    ];
+    const v = 0.9 + rng() * 0.2;
+    out.pos.push(x, y, z);
+    out.rot.push(rng() * Math.PI * 2);
+    out.height.push(0.26 + rng() * 0.36);
+    out.width.push(0.09 + rng() * 0.09);
+    out.phase.push(rng() * 6.283);
+    out.tint.push(tint[0] * v, tint[1] * v, tint[2] * v);
+    return true;
+  },
+};
+
+export function createWinterGrassField(scene) {
+  const mat = makeGrassMaterial({ base: '#3e362b', tip: '#b49a68' });
+  mat.uniforms.uWindStrength.value = 0.50;
+  mat.uniforms.uSat.value = 0.80;
+  return new StreamingField(scene, {
+    geometry: clumpGeometry(3, 4),
+    material: mat,
+    maxRadius: 96,
+    lods: [
+      { maxDist: 34, spacing: 0.62 },
+      { maxDist: 66, spacing: 1.18 },
+      { maxDist: 96, spacing: 2.05 },
+    ],
+    scatter: winterGrassScatter,
+  });
+}
+
+export function createWinterFrostField(scene) {
+  const mat = makeGrassMaterial({ base: '#5a6070', tip: '#e6f0ff' });
+  mat.uniforms.uWindStrength.value = 0.44;
+  mat.uniforms.uSat.value = 0.78;
+  mat.uniforms.uRampA.value = 0.60;
+  mat.uniforms.uRampB.value = 0.94;
+  return new StreamingField(scene, {
+    geometry: flowerGeometry(),
+    material: mat,
+    maxRadius: 56,
+    lods: [
+      { maxDist: 28, spacing: 1.15 },
+      { maxDist: 42, spacing: 1.90 },
+      { maxDist: 56, spacing: 3.10 },
+    ],
+    scatter: winterFrostScatter,
+  });
+}
+
+const sedgeScatter = {
+  kind: 'sedge',
+  fn(x, z, rng, out) {
+    const d = winterSedgeDensity(x, z);
+    if (rng() > d * 0.96) return false;
+    const y = terrainHeight(x, z);
+    const tall = 0.62 + rng() * 0.62;
+    const v = 0.88 + rng() * 0.20;
+    const frosted = rng() < 0.55 ? 1 : 0;
+    out.pos.push(x, y, z);
+    out.rot.push(rng() * Math.PI * 2);
+    out.height.push(tall);
+    out.width.push(0.075 + rng() * 0.05);
+    out.phase.push(rng() * 6.283);
+    out.tint.push(
+      (1.00 + 0.12 * rng()) * v + frosted * 0.12,
+      (0.94 + 0.10 * rng()) * v + frosted * 0.13,
+      (0.82 + 0.14 * rng()) * v + frosted * 0.18,
+    );
+    return true;
+  },
+};
+
+// wind-swept sedge and reed plumes around the yards, path edges and open drifts
+export function createWinterSedgeField(scene) {
+  const mat = makeGrassMaterial({ base: '#484035', tip: '#ddd2ba' });
+  mat.uniforms.uWindStrength.value = 0.72;
+  mat.uniforms.uSat.value = 0.90;
+  mat.uniforms.uRampA.value = 0.05;
+  mat.uniforms.uRampB.value = 0.86;
+  const f = new StreamingField(scene, {
+    geometry: sedgeGeometry(3, 5),
+    material: mat,
+    maxRadius: 72,
+    lods: [
+      { maxDist: 28, spacing: 0.62 },
+      { maxDist: 50, spacing: 1.12 },
+      { maxDist: 72, spacing: 1.90 },
+    ],
+    scatter: sedgeScatter,
+    fadeIn: 0.72,
+    fadeOut: 0.96,
+  });
+  f.windScale = 1.35;   // these tall stalks bow further in the wind than the wheat
+  return f;
+}
 
 export function createWheatField(scene) {
   const mat = makeGrassMaterial({ base: '#3c4622', tip: '#b0863d' });

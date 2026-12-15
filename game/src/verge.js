@@ -2,9 +2,10 @@
 // Built once along the path samples (not streamed — the whole path is ~260 m),
 // reusing the grass shader so they sway with the same wind as the field.
 import * as THREE from 'three';
-import { pathSamples, terrainHeight, pathDistance, LANDMARKS } from './world.js';
+import { pathSamples, terrainHeight, pathDistance, LANDMARKS, EXTRA_STRUCTURES } from './world.js';
 import { clumpGeometry, flowerGeometry, makeGrassMaterial } from './grass.js';
 import { makeRng } from './util.js';
+import { IS_WINTER } from './level.js';
 
 const TUFTS = [
   [0.88, 0.96, 0.62],
@@ -22,6 +23,22 @@ const BLOOMS = [
   [1.00, 0.66, 0.34],   // marigold
   [0.86, 0.28, 0.38],   // deep rose
   [0.98, 0.96, 0.96],   // white
+];
+
+// winter verge: dry sedge, snow-dusted straw, pale frosted seed heads
+const WINTER_TUFTS = [
+  [0.80, 0.72, 0.56],
+  [0.68, 0.62, 0.48],
+  [0.92, 0.88, 0.76],
+  [0.60, 0.55, 0.45],
+  [0.84, 0.82, 0.74],
+];
+
+const WINTER_BLOOMS = [
+  [0.82, 0.90, 1.00],
+  [0.92, 0.94, 1.00],
+  [0.78, 0.86, 1.00],
+  [0.94, 0.92, 0.98],
 ];
 
 function instanceMesh(geometry, material, lists) {
@@ -59,6 +76,8 @@ function leafField(material) {
 export function createVergeFields(scene) {
   const rng = makeRng(5150);
   const pts = pathSamples();
+  const tuftPalette = IS_WINTER ? WINTER_TUFTS : TUFTS;
+  const bloomPalette = IS_WINTER ? WINTER_BLOOMS : BLOOMS;
 
   const tuft = { pos: [], rot: [], height: [], width: [], phase: [], tint: [] };
   const bloom = { pos: [], rot: [], height: [], width: [], phase: [], tint: [] };
@@ -74,36 +93,36 @@ export function createVergeFields(scene) {
 
     for (const side of [-1, 1]) {
       // grass tufts leaning over the rutted edge
-      const nT = rng() < 0.8 ? 1 + ((rng() * 3) | 0) : 0;
+      const nT = rng() < (IS_WINTER ? 0.60 : 0.8) ? 1 + ((rng() * 3) | 0) : 0;
       for (let k = 0; k < nT; k++) {
         const off = side * (1.18 + rng() * 2.3);
         const jx = x + nx * off + (rng() - 0.5) * 0.7;
         const jz = z + nz * off + (rng() - 0.5) * 0.7;
-        const t = TUFTS[(rng() * TUFTS.length) | 0];
+        const t = tuftPalette[(rng() * tuftPalette.length) | 0];
         const v = 0.9 + rng() * 0.2;
         tuft.pos.push(jx, terrainHeight(jx, jz) - 0.03, jz);
         tuft.rot.push(rng() * Math.PI * 2);
-        tuft.height.push(0.32 + rng() * 0.62);
-        tuft.width.push(0.05 + rng() * 0.055);
+        tuft.height.push(IS_WINTER ? 0.20 + rng() * 0.42 : 0.32 + rng() * 0.62);
+        tuft.width.push((IS_WINTER ? 0.04 : 0.05) + rng() * 0.055);
         tuft.phase.push(rng() * 6.283);
         tuft.tint.push(t[0] * v, t[1] * v, t[2] * v);
       }
 
-      // flower clumps, mostly just off the edge
-      if (rng() < 0.86) {
+      // flower clumps (pale frosted heads in winter), mostly just off the edge
+      if (rng() < (IS_WINTER ? 0.34 : 0.86)) {
         const base = 1.15 + rng() * 2.1;
         const cx = x + nx * side * base;
         const cz = z + nz * side * base;
-        const n = 4 + ((rng() * 4) | 0);
-        const c = BLOOMS[(rng() * BLOOMS.length) | 0];
+        const n = IS_WINTER ? 2 + ((rng() * 3) | 0) : 4 + ((rng() * 4) | 0);
+        const c = bloomPalette[(rng() * bloomPalette.length) | 0];
         for (let k = 0; k < n; k++) {
           const jx = cx + (rng() - 0.5) * 1.0;
           const jz = cz + (rng() - 0.5) * 1.0;
           const shift = 0.85 + rng() * 0.3;
           bloom.pos.push(jx, terrainHeight(jx, jz) - 0.02, jz);
           bloom.rot.push(rng() * Math.PI * 2);
-          bloom.height.push(0.44 + rng() * 0.52);
-          bloom.width.push(0.14 + rng() * 0.11);
+          bloom.height.push(IS_WINTER ? 0.30 + rng() * 0.38 : 0.44 + rng() * 0.52);
+          bloom.width.push(IS_WINTER ? 0.10 + rng() * 0.08 : 0.14 + rng() * 0.11);
           bloom.phase.push(rng() * 6.283);
           bloom.tint.push(c[0] * shift, c[1] * shift, c[2] * shift);
         }
@@ -111,19 +130,23 @@ export function createVergeFields(scene) {
     }
   }
 
-  const tuftMat = makeGrassMaterial({ base: '#3f4a26', tip: '#95a156' });
+  const tuftMat = makeGrassMaterial(IS_WINTER
+    ? { base: '#4a4334', tip: '#b9ad92' }
+    : { base: '#3f4a26', tip: '#95a156' });
   tuftMat.uniforms.uFadeStart.value = 900;
   tuftMat.uniforms.uFadeEnd.value = 1000;
-  tuftMat.uniforms.uSat.value = 1.12;
-  tuftMat.uniforms.uWindStrength.value = 0.34;
+  tuftMat.uniforms.uSat.value = IS_WINTER ? 0.82 : 1.12;
+  tuftMat.uniforms.uWindStrength.value = IS_WINTER ? 0.28 : 0.34;
 
-  const bloomMat = makeGrassMaterial({ base: '#425228', tip: '#ffffff' });
+  const bloomMat = makeGrassMaterial(IS_WINTER
+    ? { base: '#585d6b', tip: '#e4eeff' }
+    : { base: '#425228', tip: '#ffffff' });
   bloomMat.uniforms.uFadeStart.value = 900;
   bloomMat.uniforms.uFadeEnd.value = 1000;
   bloomMat.uniforms.uRampA.value = 0.62;
   bloomMat.uniforms.uRampB.value = 0.90;
-  bloomMat.uniforms.uSat.value = 1.18;
-  bloomMat.uniforms.uWindStrength.value = 0.42;
+  bloomMat.uniforms.uSat.value = IS_WINTER ? 0.75 : 1.18;
+  bloomMat.uniforms.uWindStrength.value = IS_WINTER ? 0.34 : 0.42;
 
   const tufts = instanceMesh(clumpGeometry(3, 4), tuftMat, tuft);
   const blooms = instanceMesh(flowerGeometry(), bloomMat, bloom);
@@ -139,7 +162,7 @@ export function createFieldFlowers(scene) {
   const rng = makeRng(4242);
   const list = { pos: [], rot: [], height: [], width: [], phase: [], tint: [] };
   const avoid = [LANDMARKS.cottage, LANDMARKS.hall, LANDMARKS.lodge,
-    LANDMARKS.windmill, LANDMARKS.silo, LANDMARKS.tree];
+    LANDMARKS.windmill, LANDMARKS.silo, LANDMARKS.tree, ...EXTRA_STRUCTURES];
 
   const FIELD_BLOOMS = [BLOOMS[0], BLOOMS[2], BLOOMS[3], BLOOMS[4], BLOOMS[5]];
   const addDrift = (cx, cz, c, spreadFrac = 1) => {

@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { terrainHeight } from './world.js';
-import { makeRng, clamp } from './util.js';
+import { makeRng, clamp, valueNoise } from './util.js';
+import { IS_WINTER } from './level.js';
 
 export const propMaterial = new THREE.MeshLambertMaterial({
   vertexColors: true,
@@ -25,6 +26,91 @@ const COL = {
   rustDark: new THREE.Color('#7d3524'),
   stone: new THREE.Color('#8b8377'),
 };
+
+const SNOW_CAP = new THREE.Color('#f2f6ff');
+const SNOW_CAP_SHADE = new THREE.Color('#c6d3ee');
+const SNOW_CAP_WARM = new THREE.Color('#fff6f4');
+
+// small lumpy snow pillow for a fence post top
+function makePostSnowCapGeometry(rng) {
+  const g = new THREE.SphereGeometry(1, 10, 6);
+  const p = g.attributes.position;
+  const seed = rng() * 50;
+  const sx = 0.075 + rng() * 0.026;
+  const sy = 0.032 + rng() * 0.016;
+  const sz = sx * (0.86 + rng() * 0.28);
+  for (let vi = 0; vi < p.count; vi++) {
+    const nx = p.getX(vi), ny = p.getY(vi), nz = p.getZ(vi);
+    const lobe = 0.84 + 0.24 * valueNoise(nx * 1.7 + seed, nz * 1.7 - seed)
+                      + 0.10 * valueNoise(nx * 4.2 - seed, nz * 4.2 + seed);
+    p.setXYZ(vi, nx * sx * lobe, ny * sy * lobe, nz * sz * lobe);
+  }
+  g.computeVertexNormals();
+  colorize(g, (x, y, z, c) => {
+    const up = clamp(y / (sy * 1.15), 0, 1);
+    c.copy(SNOW_CAP_SHADE).lerp(SNOW_CAP, clamp(up * 1.12, 0, 1));
+    c.lerp(SNOW_CAP_WARM, clamp((up - 0.55) / 0.45, 0, 1) * 0.35);
+    c.multiplyScalar(0.94 + 0.08 * valueNoise(x * 5.5 + seed, z * 5.5 - seed));
+  });
+  return { geometry: g, sx, sy, sz };
+}
+
+// low, uneven ridge of snow lying along the top of a fence rail
+function makeRailSnowGeometry(len, rng) {
+  const start = -0.06 + rng() * 0.02;
+  const end = len - 0.20 - rng() * 0.02;
+  const total = end - start;
+  if (total < 0.35) return null;
+  const segs = Math.max(3, Math.round(total / (0.24 + rng() * 0.10)));
+  const across = 5;
+  const xs = [-1, -0.62, 0, 0.62, 1];
+  const ys = [0, 0.64, 1, 0.64, 0];
+  const baseY = 0.056;
+  const pos = [], col = [], uv = [], idx = [];
+  const phase = rng() * Math.PI * 2;
+  const phase2 = rng() * Math.PI * 2;
+  const c = new THREE.Color();
+  for (let s = 0; s <= segs; s++) {
+    const t = s / segs;
+    const z = start + total * t;
+    const endFade = Math.min(1, Math.min(t, 1 - t) * segs / 0.9);
+    const w = Math.max(0.02, (
+      0.042 + 0.010 * Math.sin(t * 15 + phase)
+      + 0.006 * Math.sin(t * 37 + phase2)
+      + 0.004 * (rng() - 0.5)
+    ) * (0.55 + 0.45 * endFade));
+    const h = Math.max(0.008, (
+      0.030 + 0.013 * Math.sin(t * 9 + phase * 1.3)
+      + 0.007 * Math.sin(t * 23 + phase2 * 1.1)
+      + 0.007 * rng()
+    ) * (0.08 + 0.92 * endFade));
+    const sway = Math.sin(t * 6 + phase) * 0.006 + (rng() - 0.5) * 0.004;
+    for (let ci = 0; ci < across; ci++) {
+      const x = sway + xs[ci] * w;
+      const y = baseY + ys[ci] * h;
+      pos.push(x, y, z);
+      const up = ys[ci];
+      c.copy(SNOW_CAP_SHADE).lerp(SNOW_CAP, up);
+      c.lerp(SNOW_CAP_WARM, up * 0.30);
+      c.multiplyScalar(0.93 + 0.11 * valueNoise(x * 8 + phase, z * 3 - phase2));
+      col.push(c.r, c.g, c.b);
+      uv.push((xs[ci] + 1) / 2, t);
+    }
+  }
+  for (let s = 0; s < segs; s++) {
+    for (let ci = 0; ci < across - 1; ci++) {
+      const a = s * across + ci, b = (s + 1) * across + ci;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 
 function colorize(geo, fn) {
   const p = geo.attributes.position;
@@ -258,6 +344,27 @@ export function makeFence(points, rng, opts = {}) {
     g.translate(x, y - 0.08, z);
     colorize(g, (px, py, pz, c) => c.copy(COL.woodDark).lerp(COL.wood, rng()));
     parts.push(g);
+    if (IS_WINTER) {
+      // a small lumpy pillow of snow settled on the post top
+      const yTop = y - 0.08 + h;
+      const cap = makePostSnowCapGeometry(rng);
+      cap.geometry.translate(x, yTop + cap.sy * 0.30, z);
+      parts.push(cap.geometry);
+      // an occasional little drift clump on the corner
+      if (rng() < 0.5) {
+        const lump = new THREE.SphereGeometry(1, 8, 5);
+        const r = 0.032 + rng() * 0.020;
+        const a = rng() * Math.PI * 2;
+        lump.scale(r, r * 0.55, r * 0.8);
+        lump.translate(
+          x + Math.cos(a) * cap.sx * 0.72,
+          yTop + cap.sy * 0.18,
+          z + Math.sin(a) * cap.sz * 0.72,
+        );
+        colorize(lump, (px, py, pz, c) => c.copy(SNOW_CAP_SHADE).lerp(SNOW_CAP, 0.65));
+        parts.push(lump);
+      }
+    }
 
     // rails: span post to post in 3D so they follow the slope instead of
     // stepping down it, and run a little past each post so there is no gap
@@ -281,6 +388,15 @@ export function makeFence(points, rng, opts = {}) {
           rail.translate(from.x, from.y, from.z);
           colorize(rail, (px, py, pz, c) => c.copy(COL.wood).lerp(COL.woodDark, rng() * 0.6));
           parts.push(rail);
+          if (IS_WINTER) {
+            // a low, uneven ridge of snow along the top of the rail
+            const snow = makeRailSnowGeometry(len, rng);
+            if (snow) {
+              snow.applyQuaternion(q);
+              snow.translate(from.x, from.y, from.z);
+              parts.push(snow);
+            }
+          }
         }
       }
     }
@@ -502,4 +618,3 @@ export function scatterTrees(rng, count, opts = {}) {
   }
   return { group, colliders };
 }
-

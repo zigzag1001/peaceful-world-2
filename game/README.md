@@ -5,6 +5,11 @@ Everything is drawn with **three.js** in the browser: a procedural sky, an
 infinite-feeling wheat sea, wind, fireflies, procedural audio, and a small
 painterly post-process that softens the whole frame into brush strokes.
 
+There are two levels: the summer wheat field (the default) and a **winter
+level** in a snowy forest clearing. Open `?level=winter` or use the
+**winter in the snow** link on the loading screen; once inside, the pause
+menu's **the field / the snow** tab has a **season** switch.
+
 No build step, no bundler. Serve the folder and open it.
 
 ```bash
@@ -30,7 +35,7 @@ need HTTP.)
 | `M` | sound on / off |
 | `R` | wander somewhere else — random teleport out in the field |
 | `H` | hide / show the control hint |
-| `Esc` | pause menu — opens and closes it (controls, field, graphics) |
+| `Esc` | pause menu — opens and closes it (controls, vegetation, field/snow, graphics) |
 
 FPS and world coordinates are off by default; turn them on under **graphics →
 fps / coords**. Backing music is picked up automatically from
@@ -39,22 +44,43 @@ fps / coords**. Backing music is picked up automatically from
 
 Touch: drag to look, two fingers held down to walk.
 
-The pause menu is the settings surface, in three tabs.
+The pause menu is the settings surface, in four tabs.
 
 **controls** — the key list.
-**the field** — paint filter (painterly / soft / clear), sound, a **light** slider
-that drags the whole sky from golden hour to dusk, and look sensitivity.
-**graphics** — anti-aliasing, render resolution, wheat detail, bloom, fullscreen,
+**vegetation** — the crop/grass density slider, grass **height** (50–150 %),
+**hue** and **saturation** colour controls, **blooms** density (wildflowers in
+summer, frosted seed heads in winter), and a reset button. Height and colour are
+live shader uniforms (`uHeightScale`, `uHue`, `uSatMul` in `grass.js`); density
+and blooms rebuild their streaming fields while the menu is open. Winter starts
+with grass density at **×0.5** (slider 28) and vegetation **saturation 0 %**
+(summer defaults to 100 %).
+**the field / the snow** — paint filter (painterly / soft / clear), sound, a
+**light** slider that drags the whole sky from golden hour to dusk/starlight,
+look sensitivity, the season switch, and — in winter — **falling snow**
+controls: amount, flake size, fall speed, sparkle brightness, and the snow-hush
+sound level. Each snow slider runs up to **500 %** (5× its 100 % default):
+amount scales up to 6,500 flakes, size up to a 5× point-size scale, speed up
+to 5× fall speed, sparkle brightness up to 5×, and the hush volume up to 5×.
+Winter defaults are **amount 500 %, size 500 %, speed 70 %**, sparkles 100 %
+and sound 100 %. The low blowing-snow spindrift is tuned at a fixed amount of
+**29 %** and speed of **40 %** (size 100 %); it has no settings UI.
+**graphics** — anti-aliasing, render resolution, bloom, fullscreen,
 toggles for the fps / coordinate readouts, and a **lod** toggle that paints each
 streaming chunk by its LOD ring (green / amber / pink) with a glowing 14 m grid
 and a HUD line of ring counts, queue length and chunks mid-dissolve.
 
+In the winter level, the density slider is relabelled **grass** and controls the
+sparse dry stalks poking through the snow (default ×0.5, slider 28); the season row in
+**the snow** tab reloads into the other level.
+
 The panel footer links to the source on GitHub
 (https://github.com/zigzag1001/peaceful-world-2).
 
-The game opens **inside the field at sunset** (sun low on the horizon, about 2°
-above it), with the wheat at its highest density and the renderer at 75 % resolution — the paint
-filter hides the softness, and it is what makes a 250k-clump field comfortable.
+Summer opens **inside the field at sunset** (sun low on the horizon, about 2°
+above it), with the wheat at its highest density. Winter opens in **starlight**
+(the last keyframe, under the aurora and stars), with snow falling and the dry
+grass at its winter default. Both render at 75 % resolution — the paint filter
+hides the softness, and it is what makes a 250k-clump field comfortable.
 
 The light does **not** drift on its own: the sky stays exactly where you leave
 the slider. Movement stops while the menu is open; the wind and the grass do not.
@@ -71,32 +97,37 @@ game/
   index.html          loading screen, HUD, import map
   src/
     main.js           boot, loop, HUD, discovery triggers, adaptive resolution
+    level.js          ?level=winter selection and cross-level links
     world.js          terrain height field, footpath, wheat/flower/ripeness masks
     terrain.js        heightfield mesh, painterly vertex colours, procedural ground texture
     pathMesh.js       the footpath ribbon: wheel ruts, gravel, feathered verge
     verge.js          verge tufts/blooms + wildflower drifts scattered through the wheat
     sky.js            custom sky shader: gradient, sun, cirrus, cumulus, mountains, stars
     atmosphere.js     time-of-day keyframes, sun/lights/fog/wind on a slow loop
-    grass.js          blade + flower geometry, wind/backlight vertex + fragment shaders
-    field.js          chunked streaming instanced fields (wheat, wildflowers)
+    grass.js          blade, flower and sedge-plume geometry, wind/backlight shaders
+    field.js          chunked streaming instanced fields (wheat, flowers, winter grass, frost blooms, sedge)
     props.js          procedural trees, fences, windmill, silo, bench, hay bales
     worldScene.js     assembles the static world, places landmarks
-    houses.js         builds the painted farmhouse, red barn and timber lodge
+    houses.js         builds the farmhouse, barn, timber lodge + winter cabin, shed, gazebo, well
+    winterScene.js    winter world assembly: frozen pond, forest, lanterns, banks, yard dressing, thickets
+    winterProps.js    snow-laden trees, reindeer, lanterns, ice, berry bushes, woodpiles, barrels, crates
+    winterFx.js       falling snow, sparkles, low blowing-snow spindrift, chimney smoke
     fireflies.js      additive point sprites (fireflies + drifting motes)
     post.js           Kuwahara brush pass + bloom + grade + grain
     player.js         the walker: look, move, terrain follow, head bob
     audio.js          procedural wind, grass rustle, crickets, birds, chimes + music bed
     util.js           noise, fbm, path sampling, seeded RNG
   assets/houses/      archived TRELLIS.2 source models (not loaded by the game)
-  assets/ui/          loading.jpg — the blurred spawn view behind the loader
+  assets/ui/          loading.jpg / loading-winter.jpg — blurred spawn views behind the loader
   assets/fonts/       alagard.ttf — the pixel blackletter used by all UI text
   vendor/             three.js r169 module + GLTFLoader + BufferGeometryUtils
 ```
 
-`assets/ui/loading.jpg` is a still of the spawn view, blurred in CSS. It does not
-update itself — if the look changes a lot (light, wheat, trees), re-shoot it:
-open the game, hide the HUD, aim at the spawn framing (`yaw -0.09`, `pitch 0.02`),
-save a 1600×900 frame and overwrite the file.
+`assets/ui/loading.jpg` and `assets/ui/loading-winter.jpg` are stills of the two
+spawn views, blurred in CSS. They do not update themselves — if the look changes
+a lot (light, wheat/snow, trees), re-shoot them: open the game with
+`?level=winter&start=1&nogui=1` (or `?start=1&nogui=1` for summer) at a
+1600×900 window, save the frame and overwrite the file.
 
 ## Type
 
@@ -215,11 +246,81 @@ The earlier TRELLIS.2 image-to-3D GLBs remain in `assets/houses/` as archive
 only — they read as fantasy tree stumps and ruins, which did not match the
 painterly farmhouse references, so the game no longer loads them.
 
+## The winter level
+
+Adding `?level=winter` swaps the same valley into a snowbound evening:
+
+* **Snow world** — the rolling hills, footpath and landmarks are shared, but the
+  terrain is painted in lavender-white and blue snow with a tileable wind-ripple
+  normal map, plus soft powder billows in the heightfield and mottled snow
+  albedo. Lighter rounded snow banks, clustered small drifts and snow pillows
+  settled on fence rails and posts make the ground read as fresh powder.
+  The path becomes a packed-snow track with sled ruts and footprints.
+  The hollow landmark moves to a gentler basin (`58, 92`) for the frozen pond;
+  the ice is an irregular, cracked, specular mesh ringed with low snow banks.
+* **Forest** — the fields are no longer wheat. A merged ring of frosted spruce
+  and white birches wraps the outer hills, and a much denser scatter (hundreds of
+  merged snow-laden spruces, birches still holding copper leaves, and bare
+  winter trees) fills the near and middle distance so the clearing reads as a
+  forest. The hero tree is an old snow-heavy spruce with its bench. Dry
+  sedge stalks and pale frosted seed heads stream in through the same chunked
+  LOD field system as the summer crop, at a much lower density; the default
+  grass density is ×0.5 and the vegetation saturation defaults to 0 %, so the
+  winter stalks sit muted/grey against the snow until you raise saturation in
+  the vegetation tab.
+  Tall wind-swept **sedge and reed plumes** follow the same density slider and
+  cluster around the cleared yards, the trail edge and a few open drifts. They
+  use the grass wind shader with a stronger bow, so the snowfields ripple with
+  motion the way the summer wheat does.
+  Each spruce is built from irregular, slightly leaning tiers: a closed dark
+  green bough cone under a scalloped snow cap, ringed with low-poly snow
+  clusters and protruding bough-tip clumps. Tier widths, drifts, snow coverage
+  and bough shapes vary per tier, so the trees read as soft, asymmetric and
+  snow-laden rather than as symmetrical stacked cones.
+* **Structures and life** — besides the snow-capped farmhouse, barn, lodge,
+  windmill and silo there are four extra winter buildings: a log cabin on the
+  frozen pond's shore, a woodshed in the snowfield, a roofed viewing gazebo by
+  the ridge and a stone well in the cottage yard. The log cabin and the ridge
+  gazebo are also part of the **summer** level (without snow, with the same
+  warm lamps). Snow-banked foundations, warm
+  lantern posts along the trail and by the pond, warm windows, and three low-poly
+  reindeer standing in the snow complete the village feel. Falling snow wraps
+  around the walker and sparkles rest on the drift; both are in `winterFx.js`.
+  Yard dressing fills the snow around the cottages: woodpiles, barrels and crates
+  by the cottage, lodge, cabin and shed, plus low frosted berry shrubs and small
+  snow-laden fir saplings around the clearings.
+* **Blowing snow and smoke** — a low translucent spindrift sheet follows the
+  terrain and streams powder wisps downwind across the snow; soft chimney smoke
+  rises from the lit houses (farmhouse, lodge, cabin and shed). Both respond to
+  the current wind.
+* **Winter sky** — its own five-key palette runs from late light through
+  rose/apricot sunset to deep indigo starlight (the default). As it darkens,
+  stars thicken, a faint milky-way haze and soft green/violet aurora ribbons
+  come out. Stars are drawn from a 3D direction hash and the aurora terms are
+  periodic in azimuth, so there is no meridian seam; `uAurora`, `uGalaxy`,
+  `uStarDensity`, `uSunDisc` and `uSunBoost` are winter-tuned in `atmosphere.js`.
+* **Winter sound** — `audio.js` branches on the level: wind through bare boughs,
+  a continuous soft hush of falling snow, snow shuffle while walking, a
+  noise-burst footstep (`snowStep`) on each step, a distant owl at dusk and a
+  rare quiet bird. There are no crickets in winter.
+* **Discovery notes** are rewritten for the season (the hollow is now the
+  frozen pond), and the loader, pause-menu and HUD copy switch between field
+  and snow.
+
+Review helpers: `?start=1` enters straight away (used for screenshots),
+`?nogui=1` hides the HUD, `?menu=vegetation` opens the pause menu on a tab, and
+`x`, `z`, `yaw`, `pitch`, `phase` query params place the camera and set the
+light keyframe.
+
+Ideas that were discussed but left for later (tracks, boulders and stone walls,
+a frozen creek, gusting snow dust, perched birds, low mist) are listed in
+`../FUTURE_IDEAS.md`.
+
 ## Tuning it
 
 * `atmosphere.js` — the `KEYS` array is the whole palette; edit a keyframe to
-  change the mood. The light is static — the pause-menu slider calls
-  `setPhase()` to move through the keyframes.
+  change the mood (summer `SUMMER_KEYS` / winter `WINTER_KEYS`). The light is
+  static — the pause-menu slider calls `setPhase()` to move through the keyframes.
 * `world.js` — `terrainHeight` (hills), `wheatDensity`, `ripeness` (gold/green
   patches), `flowerDensity`.
 * `world.js` — `LANDMARKS` (spawn, cottage, hall, lodge, windmill, silo, tree,
@@ -232,13 +333,16 @@ painterly farmhouse references, so the game no longer loads them.
 |---|---|---|
 | edges off / 2× / 4× | 4× MSAA = 4× scene-target bandwidth | off on a weak laptop, 4× on anything modern |
 | pixels auto / 100 / 75 / 50 | fill rate, quadratically | **default 50 %** — the paint filter hides it, and it is what keeps the 2.6× field smooth |
-| wheat slider (0–100) | 19k / 96k / 252k clump instances — 4.9M tris at the top | **default 100 (2.6×, ~250k)**; slide down if the open field drops frames |
+| density slider (vegetation tab, 0–100) | summer 19k / 96k / 252k clump instances — 4.9M tris at the top; winter's dry grass is far lighter | **summer default 100 (2.6×, ~250k), winter default ×0.5 (slider 28)**; slide down if the open field drops frames |
 | bloom on / off | 5 small blits | off for a flatter, more graphic look |
 
 ## Known rough edges
 
 * The farm buildings are stylised low-poly geometry with vertex colours, not
   scanned or hand-painted textures.
+* Winter trees, reindeer and the ice pond are the same stylised low-poly
+  geometry; at very close range the forest is clearly made of merged cones and
+  cylinders rather than individual boughs.
 * Distant wheat is fake: past ~124 m you see terrain painted with the wheat
   colour and fog, not blades.
 * Grass is regenerated on the main thread; teleporting far rebuilds ~400 chunks

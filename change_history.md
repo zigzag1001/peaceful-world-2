@@ -48,6 +48,23 @@ committed as the baseline.
 | Look | Layered horizon and sunset | Added rolling outer hills, two layered mountain ranges in the sky shader, stronger warm cloud rims / light shafts, and moved the default light to a low visible sunset (2° sun). |
 | World | Fuller trees and meadows | Trees now use many smaller, smoothly shaded canopy lobes; wildflower drifts are roughly half again as numerous and larger, with guaranteed colour drifts near the spawn path. |
 | Look | Loading image refreshed | Re-shot `assets/ui/loading.jpg` from the updated spawn view. |
+| Level | Winter level | A second level, opened with `?level=winter` (loader link or pause-menu season switch), sets the same valley in winter: snow terrain and snow-packed trail, frosted forest, frozen pond, snow-capped buildings and lanterns. |
+| World | Snowy winter world | Frosted spruces, white birches and bare winter trees (merged into a forest and a distant tree-line ring), snow banks, dry sedge and pale frost blooms streaming in the LOD fields, three reindeer, a frozen pond in the winter hollow, and a snow-covered loading-screen still. |
+| Look | Winter twilight sky and air | Winter palette from late light to indigo dusk with heavier stars, milky-way haze, soft aurora ribbons, a larger winter sun disc, falling snow around the walker and sun-caught snow sparkles. |
+| Sound | Winter ambience | Wind through bare boughs, soft falling-snow hush, snow shuffle and per-step snow crunch, a distant owl and rare quiet bird — no crickets. |
+| Interface | Season controls | Loader link and pause-menu season switch between summer and winter; winter copy for the loader, HUD, discoveries and settings (the wheat slider becomes grass). |
+| Look | Starlight default and seamless sky | Winter now opens in starlight (aurora and stars) instead of sunset; stars come from a 3D direction hash and aurora terms are periodic in azimuth, removing the visible meridian seam in the skybox. |
+| World | Forest clearing filled in | The winter scatter is denser and biased toward the near and middle distance, the distant tree ring is thicker, and four extra structures — a log cabin on the pond shore, a woodshed, a ridge gazebo and a stone well — join the farm buildings, each with snow banks and cleared ground. |
+| Interface | Vegetation and snow options | New **vegetation** tab with density, height, hue, saturation, blooms and reset; the **the snow** tab gains falling-snow amount, size, speed, sparkles and sound-hush controls, each scalable up to 500 % (5× the 100 % default). |
+| Interface | Winter option defaults | Winter now opens with falling snow at amount 500 %, size 500 % and speed 70 %; winter grass density defaults to ×0.5 and vegetation saturation to 0 % (summer keeps its 100 % saturation). |
+| World | Summer log cabin and gazebo | The log cabin and the roofed viewing gazebo are now part of the summer level too, with cleared yards, colliders, warm lamps and tree/meadow clearance. |
+| Look | Fluffier winter snow | Winter snow gets soft powder billows in the terrain heightfield, a puffier snow albedo/normal texture, brighter rounded snow banks made from clustered puffs, many more scattered drifts, and snow settled in low uneven ridges on fence rails and small lumpy caps on fence posts. |
+| Look | Fluffier, asymmetric winter spruces | Spruces are rebuilt from irregular leaning tiers: closed dark-green bough cones under scalloped snow caps, plus low-poly snow clusters along the rims, over the caps and on protruding bough tips for a fuller, softer, less symmetrical silhouette with dark branch fringes between snow layers. |
+| World | Wind-swept sedge drifts | A new streaming field of tall reed/sedge plumes grows around the cleared yards, trail edges and open drifts, bows further in the wind than the wheat, and follows the grass density slider. |
+| World | Dressed winter yards | Woodpiles, barrels and crates now sit beside the cottage, lodge, pond cabin and woodshed; frosted berry shrubs and small snow-laden fir saplings fill the edges of the clearings and open snow. |
+| Look | Spindrift and chimney smoke | A terrain-hugging translucent sheet streams low snow wisps downwind across the fields, and soft smoke drifts from the lit house chimneys, both driven by the current wind. |
+| Docs | Future feature ideas | Remaining winter ideas (tracks, boulders and stone walls, frozen creek, gusting dust, perched birds, low mist) are saved in `FUTURE_IDEAS.md`. |
+| Look | Blowing-snow tuning | The low spindrift sheet runs at a fixed 29 % amount and 40 % speed (size 100 %); its settings UI is not shown. |
 
 ## Corrections made along the way
 
@@ -60,3 +77,5 @@ frame looked:
 - the internal debug handle could not reach the field, the flowers or the fireflies;
 - the streaming queue accepted the same chunk over and over, so a chunk near a detail boundary was torn down and rebuilt dozens of times as you walked toward it;
 - the nearest flower detail boundary sat close enough that flowers visibly re-seeded as you approached.
+- the skybox seam came from non-periodic azimuth terms in the aurora and the old star grid's `atan` branch cut; stars now use a 3D direction hash and aurora terms are periodic;
+- the frozen pond's triangle fan was wound downward, so the ice was back-face culled until its winding was reversed.

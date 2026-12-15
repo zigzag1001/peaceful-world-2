@@ -1,7 +1,9 @@
 # Backing music
 
-The soundscape — wind, grass rustle, crickets, distant birds — is synthesised in
-`src/audio.js` and needs no files. This folder is only for backing tracks.
+The soundscape — wind, grass rustle, crickets, distant birds (and in the winter
+level wind in bare boughs, falling-snow hush, snow crunch and a distant owl) — is
+synthesised in `src/audio.js` and needs no files. This folder is only for backing
+tracks.
 
 ## Adding a track
 

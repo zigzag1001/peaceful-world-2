@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGroundShadow } from './terrain.js';
 import { terrainHeight } from './world.js';
-import { makeRng } from './util.js';
+import { makeRng, clamp } from './util.js';
+import { IS_WINTER } from './level.js';
 
 const C = {
   trim: '#f2e4c8',
@@ -150,7 +151,30 @@ function addGableRoof(parts, { w, d, wallH, roofH, overhang = 0.6, color, shade,
     g.translate(0, cy, side * cz);
     parts.push(g);
 
-    if (ribs) {
+    if (IS_WINTER) {
+      // a thick drape of snow over the whole slope
+      const sg = new THREE.BoxGeometry(L + 0.08, thick * 1.5, Ls + 0.06, Math.max(5, Math.round(L * 0.7)), 1, 3);
+      const sp = sg.attributes.position;
+      const sarr = new Float32Array(sp.count * 3);
+      const snowBase = new THREE.Color('#e8eefc');
+      const snowShade = new THREE.Color('#b9c7e6');
+      const sc = new THREE.Color();
+      for (let i = 0; i < sp.count; i++) {
+        const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i);
+        const n = 0.5 + 0.5 * Math.sin(x * 1.1 + z * 1.9 + side * 2.3);
+        const edge = Math.abs(x) / (L * 0.5);
+        sc.copy(snowBase).lerp(snowShade, clamp(0.16 + 0.34 * n + edge * 0.22, 0, 1));
+        // a little lumpiness so the snow is not a flat plank
+        sp.setY(i, y + (n - 0.5) * 0.08);
+        sarr[i * 3] = sc.r; sarr[i * 3 + 1] = sc.g; sarr[i * 3 + 2] = sc.b;
+      }
+      sg.setAttribute('color', new THREE.BufferAttribute(sarr, 3));
+      sg.rotateX(side * ang);
+      sg.translate(0, cy + Math.cos(ang) * 0.20, side * (cz + Math.sin(ang) * 0.20));
+      parts.push(sg);
+    }
+
+    if (ribs && !IS_WINTER) {
       for (let r = 1; r <= 4; r++) {
         const t = r / 5;
         const y = wallH + roofH - Math.sin(ang) * (Ls * t);
@@ -161,6 +185,13 @@ function addGableRoof(parts, { w, d, wallH, roofH, overhang = 0.6, color, shade,
   }
   // ridge cap
   box(parts, [L + 0.12, 0.13, 0.34], [0, wallH + roofH + 0.08, 0], dark);
+  if (IS_WINTER) {
+    box(parts, [L + 0.18, 0.22, 0.46], [0, wallH + roofH + 0.18, 0],
+      (px, py, pz, c) => {
+        const n = 0.5 + 0.5 * Math.sin(px * 1.7 + pz * 2.3);
+        c.set('#e8eefc').lerp(new THREE.Color('#bccae8'), 0.18 + 0.30 * n);
+      }, { seg: [Math.max(4, Math.round(L * 0.7)), 1, 1] });
+  }
 }
 
 function addGableEnds(parts, { w, d, wallH, roofH, color, shade }) {
@@ -192,6 +223,10 @@ function addChimney(parts, { x, z, wallH, roofH, color, shade }) {
   }, { seg: [1, 3, 1] });
   box(parts, [0.92, 0.14, 0.92], [x, wallH + roofH * 1.0 + 0.62, z], shade);
   box(parts, [0.18, 0.28, 0.62], [x, wallH + roofH * 1.0 + 0.82, z], shade);
+  if (IS_WINTER) {
+    box(parts, [1.02, 0.15, 1.02], [x, wallH + roofH * 1.0 + 0.71, z],
+      (px, py, pz, c) => c.set('#e8eefc').lerp(new THREE.Color('#bccae8'), 0.22));
+  }
 }
 
 function pushWindow(parts, glassParts, wx, wy, wz, rotY, opts = {}) {
@@ -340,6 +375,13 @@ function addCupola(parts, glassParts, { x, y, z, size = 0.95, color, roofColor }
   roof.rotateY(Math.PI / 4);
   roof.translate(x, y + size * 0.93 + size * 0.31, z);
   parts.push(roof);
+  if (IS_WINTER) {
+    const snowCone = new THREE.ConeGeometry(size * 0.52, size * 0.32, 4, 1);
+    colorize(snowCone, '#e3eaf9');
+    snowCone.rotateY(Math.PI / 4);
+    snowCone.translate(x, y + size * 0.93 + size * 0.31 + size * 0.14, z);
+    parts.push(snowCone);
+  }
   // tiny louvered windows on the visible faces
   for (const s of [1, -1]) {
     box(parts, [size * 0.32, size * 0.34, 0.03], [x + s * size * 0.52, y + size * 0.45, z], C.glassDim);
@@ -384,6 +426,7 @@ function makeFarmhouse(rng) {
   return {
     group: new THREE.Group(), parts, glassParts, width: W + 1.6, depth: D + 4.5,
     lampLocal: [1.7, 2.45, zFront + 1.55],
+    smokeLocal: [W * 0.29, H + RH + 1.08, -0.9],
   };
 }
 
@@ -416,6 +459,12 @@ function makeRedBarn(rng) {
   const ax = W / 2 + AW / 2 - 0.15, az = D * 0.22;
   box(parts, [AW, AH, AD], [ax, AH / 2, az], C.redWallShade, { seg: [4, 2, 1] });
   box(parts, [AW + 0.5, 0.16, AD + 0.5], [ax, AH + 0.18, az], C.roofSlate, { rotZ: -0.14, seg: [4, 1, 1] });
+  if (IS_WINTER) {
+    box(parts, [AW + 0.58, 0.17, AD + 0.58], [ax, AH + 0.32, az],
+      (px, py, pz, c) => {
+        c.set('#e8eefc').lerp(new THREE.Color('#b9c7e6'), 0.22 + 0.16 * Math.abs(Math.sin(px * 1.3 + pz)));
+      }, { rotZ: -0.14, seg: [4, 1, 1] });
+  }
   addCupola(parts, glassParts, { x: 0, y: H + RH - 0.04, z: 0, size: 0.9, color: C.trim, roofColor: C.roofSlateShade });
 
   return {
@@ -458,6 +507,196 @@ function makeTimberLodge(rng) {
   return {
     group: new THREE.Group(), parts, glassParts, width: W + 1.6, depth: D + 3.8,
     lampLocal: [1.4, 2.35, zFront + 1.1],
+    smokeLocal: [-W * 0.29, H + RH + 1.08, -0.75],
+  };
+}
+
+// ---------------------------------------------------------------- winter extras
+function makeLogCabin(rng) {
+  const parts = [], glassParts = [];
+  const W = 6.8, D = 5.2, H = 2.9, RH = 2.45;
+  const floorY = 0.38;
+  addFoundation(parts, { w: W, d: D, h: 0.55 });
+  addBody(parts, { w: W, d: D, h: H, color: C.timber, shade: C.timberShade, verticalPlanks: true });
+  addGableEnds(parts, { w: W, d: D, wallH: H, roofH: RH, color: C.timber, shade: C.timberShade });
+  addGableRoof(parts, { w: W, d: D, wallH: H, roofH: RH, overhang: 0.74, color: C.roofSlate, shade: C.roofSlateShade, thick: 0.22 });
+
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    box(parts, [0.22, H, 0.22], [sx * (W / 2 - 0.02), H / 2, sz * (D / 2 - 0.02)], C.woodDark);
+  }
+  box(parts, [W + 0.06, 0.16, D + 0.06], [0, 0.66, 0], C.woodDark);
+
+  const zFront = D / 2;
+  pushWindow(parts, glassParts, -2.05, 2.02, zFront, 0, { shutters: C.shutter, trim: C.trim, glass: C.glass });
+  pushWindow(parts, glassParts, 2.05, 2.02, zFront, 0, { shutters: C.shutter, trim: C.trim, glass: C.glass });
+  pushDoor(parts, 0, floorY + 1.02, zFront + 0.02, 0, { wood: C.woodWarm });
+  addPorch(parts, { frontZ: zFront, w: 3.5, depth: 1.4, floorY, height: 2.38, trim: C.trim });
+  for (const sz of [-1, 1]) {
+    pushWindow(parts, glassParts, W / 2, 1.95, sz * 1.35, Math.PI / 2, { w: 0.78, h: 1.0, trim: C.trim, glass: C.glass });
+    pushWindow(parts, glassParts, -W / 2, 1.95, sz * 1.35, -Math.PI / 2, { w: 0.78, h: 1.0, trim: C.trim, glass: C.glass });
+  }
+  pushWindow(parts, glassParts, 0, 2.0, -D / 2, Math.PI, { w: 0.85, h: 1.0, trim: C.trim, glass: C.glass });
+  addChimney(parts, { x: -W * 0.28, z: -0.7, wallH: H, roofH: RH, color: C.stone, shade: C.stoneShade });
+
+  return {
+    group: new THREE.Group(), parts, glassParts, width: W + 1.7, depth: D + 3.3,
+    lampLocal: [1.35, 2.38, zFront + 1.0],
+    smokeLocal: [-W * 0.28, H + RH + 1.08, -0.7],
+  };
+}
+
+function makeWoodshed(rng) {
+  const parts = [], glassParts = [];
+  const W = 4.8, D = 3.6, H = 2.25, RH = 1.7;
+  addFoundation(parts, { w: W, d: D, h: 0.42 });
+  addBody(parts, { w: W, d: D, h: H, color: C.timber, shade: C.timberShade, verticalPlanks: true });
+  addGableEnds(parts, { w: W, d: D, wallH: H, roofH: RH, color: C.timber, shade: C.timberShade });
+  addGableRoof(parts, { w: W, d: D, wallH: H, roofH: RH, overhang: 0.6, color: C.roofSlate, shade: C.roofSlateShade, thick: 0.2 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    box(parts, [0.20, H, 0.20], [sx * (W / 2 - 0.02), H / 2, sz * (D / 2 - 0.02)], C.woodDark);
+  }
+  box(parts, [W + 0.06, 0.15, D + 0.06], [0, 0.58, 0], C.woodDark);
+  const zFront = D / 2;
+  addBarnDoor(parts, 0, 0.42 + 0.875, zFront + 0.015, 0, { w: 2.0, h: 1.75, trim: C.trim });
+  pushWindow(parts, glassParts, W / 2, 1.55, 0, Math.PI / 2, { w: 0.62, h: 0.7, trim: C.trim, glass: C.glassDim });
+  pushWindow(parts, glassParts, 0, 1.5, -D / 2, Math.PI, { w: 0.65, h: 0.7, trim: C.trim, glass: C.glassDim });
+  // little stove pipe through the roof
+  const pipe = new THREE.CylinderGeometry(0.11, 0.13, RH + 0.7, 6, 1);
+  pipe.translate(W * 0.27, H + RH * 0.46 + 0.2, -0.55);
+  colorize(pipe, C.metal);
+  parts.push(pipe);
+  return {
+    group: new THREE.Group(), parts, glassParts, width: W + 1.4, depth: D + 1.6,
+    lampLocal: [0, 2.0, zFront + 0.35],
+    smokeLocal: [W * 0.27, H + RH * 0.46 + 0.2 + (RH + 0.7) / 2 + 0.06, -0.55],
+  };
+}
+
+function makeStoneWell() {
+  const parts = [], glassParts = [];
+  const ring = new THREE.CylinderGeometry(1.0, 1.08, 0.82, 12, 1, true);
+  ring.translate(0, 0.41, 0);
+  colorize(ring, (x, y, z, c) => {
+    const n = 0.82 + 0.22 * Math.abs(Math.sin(x * 3.7 + z * 2.9 + y * 4.1));
+    c.set(C.stone).lerp(new THREE.Color(C.stoneShade), 0.35 + 0.3 * n).multiplyScalar(0.95);
+  });
+  parts.push(ring);
+  const rim = new THREE.TorusGeometry(1.03, 0.13, 5, 12);
+  rim.rotateX(Math.PI / 2);
+  rim.translate(0, 0.86, 0);
+  colorize(rim, C.stone);
+  parts.push(rim);
+  const water = new THREE.CircleGeometry(0.92, 12);
+  water.rotateX(-Math.PI / 2);
+  water.translate(0, 0.56, 0);
+  colorize(water, IS_WINTER ? '#8fa8cc' : '#46586a');
+  parts.push(water);
+  for (const sx of [-1, 1]) {
+    box(parts, [0.14, 2.05, 0.14], [sx * 1.02, 1.02, 0], C.woodDark);
+  }
+  box(parts, [2.35, 0.12, 0.12], [0, 2.03, 0], C.woodDark);
+  box(parts, [0.035, 0.72, 0.035], [0, 1.64, 0], '#8a7a5e');
+  const bucket = new THREE.CylinderGeometry(0.16, 0.13, 0.26, 8, 1, true);
+  bucket.translate(0, 1.18, 0);
+  colorize(bucket, C.woodWarm);
+  parts.push(bucket);
+  for (const side of [-1, 1]) {
+    const roof = new THREE.BoxGeometry(2.7, 0.10, 1.02, 4, 1, 1);
+    colorize(roof, side > 0 ? C.roofSlate : C.roofSlateShade);
+    roof.rotateX(side * 0.62);
+    roof.translate(0, 2.27, side * 0.39);
+    parts.push(roof);
+    if (IS_WINTER) {
+      const snow = new THREE.BoxGeometry(2.72, 0.13, 1.04, 4, 1, 1);
+      colorize(snow, '#e6ecfa');
+      snow.rotateX(side * 0.62);
+      snow.translate(0, 2.36, side * 0.42);
+      parts.push(snow);
+    }
+  }
+  box(parts, [2.76, 0.16, 0.24], [0, 2.62, 0], IS_WINTER ? '#dfe8fa' : C.roofSlate);
+  return {
+    group: new THREE.Group(), parts, glassParts, width: 2.9, depth: 2.9,
+    lampLocal: [0, 1.5, 0],
+  };
+}
+
+function makeGazebo() {
+  const parts = [], glassParts = [];
+  const R = 2.35, floorY = 0.28, postH = 2.45, sides = 8;
+  const deck = new THREE.CylinderGeometry(R + 0.18, R + 0.28, 0.22, sides, 1);
+  deck.rotateY(Math.PI / 8);
+  deck.translate(0, floorY - 0.11, 0);
+  colorize(deck, (x, y, z, c) => c.set(C.wood).lerp(new THREE.Color(C.woodDark), 0.25 + 0.15 * Math.abs(Math.sin(x * 3 + z * 2))));
+  parts.push(deck);
+  box(parts, [1.5, 0.14, 0.55], [0, 0.14, R + 0.42], C.stone);
+  const postR = R * 0.87;
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2 + Math.PI / sides;
+    const px = Math.cos(a) * postR, pz = Math.sin(a) * postR;
+    box(parts, [0.15, postH - floorY, 0.15], [px, floorY + (postH - floorY) / 2, pz],
+      (x, y, z, c) => c.set(C.woodWarm).lerp(new THREE.Color(C.woodDark), 0.25));
+  }
+  for (let i = 0; i < sides; i++) {
+    const a0 = (i / sides) * Math.PI * 2 + Math.PI / sides;
+    const a1 = ((i + 1) / sides) * Math.PI * 2 + Math.PI / sides;
+    const x0 = Math.cos(a0) * postR, z0 = Math.sin(a0) * postR;
+    const x1 = Math.cos(a1) * postR, z1 = Math.sin(a1) * postR;
+    const midx = (x0 + x1) / 2, midz = (z0 + z1) / 2;
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const rotY = -Math.atan2(z1 - z0, x1 - x0);
+    const beam = new THREE.BoxGeometry(len, 0.12, 0.12);
+    colorize(beam, C.woodDark);
+    beam.rotateY(rotY);
+    beam.translate(midx, postH, midz);
+    parts.push(beam);
+    // leave the front (+Z) side open as the entrance
+    if (midz < postR * 0.55) {
+      const rail = new THREE.BoxGeometry(len, 0.075, 0.075);
+      colorize(rail, C.trim);
+      rail.rotateY(rotY);
+      rail.translate(midx, floorY + 0.62, midz);
+      parts.push(rail);
+      const low = new THREE.BoxGeometry(len, 0.06, 0.06);
+      colorize(low, C.trim);
+      low.rotateY(rotY);
+      low.translate(midx, floorY + 0.25, midz);
+      parts.push(low);
+      for (let k = 1; k <= 3; k++) {
+        const t = k / 4;
+        box(parts, [0.05, 0.52, 0.05], [x0 + (x1 - x0) * t, floorY + 0.38, z0 + (z1 - z0) * t], C.trim);
+      }
+    }
+  }
+  // bench along the back
+  box(parts, [1.7, 0.09, 0.40], [0, floorY + 0.46, -1.15], C.wood);
+  for (const sx of [-0.65, 0.65]) {
+    box(parts, [0.10, 0.46, 0.32], [sx, floorY + 0.23, -1.15], C.woodDark);
+  }
+  const roof = new THREE.ConeGeometry(R + 0.62, 1.55, sides, 1, false);
+  roof.rotateY(Math.PI / 8);
+  roof.translate(0, postH + 0.78, 0);
+  colorize(roof, (x, y, z, c) => c.set(C.roofSlate).lerp(new THREE.Color(C.roofSlateShade), 0.25 + 0.18 * Math.abs(Math.sin(x * 2.1 + z * 1.7))));
+  parts.push(roof);
+  if (IS_WINTER) {
+    const snow = new THREE.ConeGeometry(R + 0.68, 1.57, sides, 1, false);
+    snow.rotateY(Math.PI / 8);
+    snow.translate(0, postH + 0.80, 0);
+    colorize(snow, (x, y, z, c) => c.set('#edf2fc').lerp(new THREE.Color('#c2cfec'), 0.18 + 0.22 * Math.abs(Math.sin(x * 1.7 + z * 1.3))));
+    parts.push(snow);
+    const finial = new THREE.ConeGeometry(0.16, 0.36, 5, 1);
+    colorize(finial, '#e8eefc');
+    finial.translate(0, postH + 1.585 + 0.18, 0);
+    parts.push(finial);
+  }
+  // hanging lantern
+  box(parts, [0.03, 0.45, 0.03], [0, postH - 0.22, 0], C.woodDark);
+  box(parts, [0.26, 0.06, 0.26], [0, postH - 0.47, 0], C.woodDark);
+  box(glassParts, [0.20, 0.26, 0.20], [0, postH - 0.63, 0], C.glass);
+  box(parts, [0.24, 0.05, 0.24], [0, postH - 0.79, 0], C.woodDark);
+  return {
+    group: new THREE.Group(), parts, glassParts, width: R * 2 + 1.2, depth: R * 2 + 1.2,
+    lampLocal: [0, postH - 0.63, 0],
   };
 }
 
@@ -465,6 +704,10 @@ const BUILDERS = {
   cottage: makeFarmhouse,
   hall: makeRedBarn,
   lodge: makeTimberLodge,
+  cabin: makeLogCabin,
+  shed: makeWoodshed,
+  well: makeStoneWell,
+  gazebo: makeGazebo,
 };
 
 // ---------------------------------------------------------------- glow/lamp
@@ -503,6 +746,7 @@ export async function loadHouses(scene, landmarks, onProgress) {
   const entries = [];
   const lamps = [];
   const colliders = [];
+  const smoke = [];
 
   for (let i = 0; i < DEFS.length; i++) {
     const def = DEFS[i];
@@ -522,7 +766,11 @@ export async function loadHouses(scene, landmarks, onProgress) {
     group.rotation.y = def.rot;
     scene.add(group);
 
-    const shadow = createGroundShadow(Math.max(built.width, built.depth) * 0.62, 0.40);
+    const shadow = createGroundShadow(
+      Math.max(built.width, built.depth) * 0.62,
+      0.40,
+      IS_WINTER ? [46, 60, 108] : undefined,
+    );
     shadow.position.set(lm.x, baseY + 0.12, lm.z);
     scene.add(shadow);
 
@@ -540,10 +788,84 @@ export async function loadHouses(scene, landmarks, onProgress) {
       scene.add(lamp);
       lamps.push(lamp);
     }
+    if (built.smokeLocal) {
+      const [sx, sy, sz] = built.smokeLocal;
+      smoke.push({
+        x: lm.x + sx * Math.cos(def.rot) + sz * Math.sin(def.rot),
+        y: baseY + sy,
+        z: lm.z - sx * Math.sin(def.rot) + sz * Math.cos(def.rot),
+      });
+    }
 
     entries.push({ house: group, def, lm });
     if (onProgress) onProgress((i + 1) / DEFS.length);
   }
 
-  return { entries, lamps, colliders };
+  return { entries, lamps, colliders, smoke };
+}
+
+// extra winter structures at explicit world coordinates (see WINTER_STRUCTURES
+// in world.js); spare buildings, a shelter and a well that give the forest
+// clearing a lived-in, inhabited feel
+export async function loadExtraStructures(scene, spots, onProgress) {
+  const entries = [];
+  const lamps = [];
+  const colliders = [];
+  const smoke = [];
+  for (let i = 0; i < spots.length; i++) {
+    const def = spots[i];
+    const builder = BUILDERS[def.kind];
+    if (!builder) continue;
+    const built = builder(makeRng(def.seed ?? 700 + i));
+    const group = built.group;
+    const body = new THREE.Mesh(finish(built.parts), buildingMat);
+    body.name = `building_${def.kind}_${def.key}`;
+    group.add(body);
+    if (built.glassParts.length) {
+      const glass = new THREE.Mesh(finish(built.glassParts), glassMat);
+      glass.name = `windows_${def.kind}_${def.key}`;
+      group.add(glass);
+    }
+    const rot = def.rot ?? 0;
+    const baseY = terrainHeight(def.x, def.z) - 0.06;
+    group.position.set(def.x, baseY, def.z);
+    group.rotation.y = rot;
+    scene.add(group);
+
+    const shadow = createGroundShadow(
+      Math.max(built.width, built.depth) * 0.62,
+      0.40,
+      IS_WINTER ? [46, 60, 108] : undefined,
+    );
+    shadow.position.set(def.x, baseY + 0.12, def.z);
+    scene.add(shadow);
+
+    colliders.push({
+      x: def.x, z: def.z,
+      r: def.colliderR ?? Math.max(built.width, built.depth) * 0.65,
+    });
+    if (def.lamp) {
+      const lamp = makeGlow(2.4, '#ffc27d');
+      const [lx, ly, lz] = built.lampLocal;
+      lamp.position.set(
+        def.x + lx * Math.cos(rot) + lz * Math.sin(rot),
+        baseY + ly,
+        def.z - lx * Math.sin(rot) + lz * Math.cos(rot),
+      );
+      lamp.material.opacity = 0;
+      scene.add(lamp);
+      lamps.push(lamp);
+    }
+    if (built.smokeLocal) {
+      const [sx, sy, sz] = built.smokeLocal;
+      smoke.push({
+        x: def.x + sx * Math.cos(rot) + sz * Math.sin(rot),
+        y: baseY + sy,
+        z: def.z - sx * Math.sin(rot) + sz * Math.cos(rot),
+      });
+    }
+    entries.push({ house: group, def, lm: { x: def.x, z: def.z } });
+    if (onProgress) onProgress((i + 1) / spots.length);
+  }
+  return { entries, lamps, colliders, smoke };
 }

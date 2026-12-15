@@ -13,6 +13,7 @@ attribute vec3 aTint;
 attribute float aBorn;
 
 uniform float uTime;
+uniform float uHeightScale;
 uniform vec2 uPlayer;
 uniform float uPlayerSpeed;
 uniform vec2 uWindDir;
@@ -36,7 +37,7 @@ mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 void main() {
   float h = clamp(position.y, 0.0, 1.0);
   vec3 p = position;
-  p.y *= aHeight;
+  p.y *= aHeight * uHeightScale;
   p.xz *= aWidth;
 
   float rotA = aRot + position.z * 0.55;
@@ -93,7 +94,7 @@ export const grassFrag = /* glsl */`
 precision highp float;
 
 uniform vec3 uBase, uTip, uSunColor, uSunDir, uFogColor, uSkyColor;
-uniform float uBacklight, uSat, uRampA, uRampB, uLightLevel;
+uniform float uBacklight, uSat, uSatMul, uHue, uRampA, uRampB, uLightLevel;
 uniform float uDebugLod;
 uniform vec3 uLodTint;
 
@@ -103,6 +104,12 @@ varying float vFog;
 varying vec3 vViewDir;
 varying vec3 vNormalW;
 varying float vEdge;
+
+vec3 hueShift(vec3 color, float angle) {
+  const vec3 k = vec3(0.57735);
+  float ca = cos(angle), sa = sin(angle);
+  return color * ca + cross(k, color) * sa + k * dot(k, color) * (1.0 - ca);
+}
 
 void main() {
   vec3 n = normalize(vNormalW);
@@ -127,8 +134,10 @@ void main() {
   col += uSunColor * back * uBacklight * smoothstep(0.50, 1.0, h) * 0.55;
   col += uSunColor * back * uBacklight * 0.10;
 
+  // vegetation colour controls: hue rotation and an extra saturation factor
+  col = max(hueShift(col, uHue), 0.0);
   float l = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(vec3(l), col, uSat);
+  col = mix(vec3(l), col, uSat * uSatMul);
 
   col *= uLightLevel;
   col = mix(col, uFogColor, clamp(vFog, 0.0, 1.0));
@@ -207,6 +216,68 @@ export function flowerGeometry() {
   return g;
 }
 
+// tall winter sedge / reed plume: a slender stalk rising into a feathery seed
+// head built from crossed tapered cards. Leaves and head share the grass
+// shader so they catch the same wind and backlight as the summer crop.
+export function sedgeGeometry(blades = 3, rows = 5) {
+  const pos = [], nrm = [], uv = [], idx = [];
+  for (let b = 0; b < blades; b++) {
+    const ang = (b / blades) * Math.PI * 2 + b * 0.9;
+    const off = 0.05 + b * 0.02;
+    const ox = Math.cos(ang) * off, oz = Math.sin(ang) * off;
+    const lean = (b - 1) * 0.05;
+
+    // stalk ribbon
+    let base = pos.length / 3;
+    for (let r = 0; r <= rows; r++) {
+      const t = r / rows;
+      const y = t * 0.80;
+      const w = 0.5 * (1.0 - 0.86 * Math.pow(t, 1.3)) + 0.025;
+      const z = oz + 0.18 * t * t + lean * t;
+      pos.push(ox - w, y, z);
+      pos.push(ox + w, y, z);
+      nrm.push(0, 0.25, 1, 0, 0.25, 1);
+      uv.push(0, t, 1, t);
+    }
+    for (let r = 0; r < rows; r++) {
+      const a = base + r * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+
+    // feathery plume: two crossed cards, narrow at the base, wide in the
+    // middle and pointed at the top
+    const topZ = oz + 0.18 + lean;
+    const plumeRows = [0.78, 0.89, 1.0];
+    const plumeW = [0.04, 0.17 + (b % 2) * 0.04, 0.03];
+    for (let q = 0; q < 2; q++) {
+      const pbase = pos.length / 3;
+      for (let r = 0; r < 3; r++) {
+        const y = plumeRows[r], w = plumeW[r];
+        const zc = topZ + (y - 0.78) * 0.35;
+        if (q === 0) {
+          pos.push(ox - w, y, zc);
+          pos.push(ox + w, y, zc);
+        } else {
+          pos.push(ox, y, zc - w);
+          pos.push(ox, y, zc + w);
+        }
+        nrm.push(0, 0.35, 1, 0, 0.35, 1);
+        uv.push(0, y, 1, y);
+      }
+      for (let r = 0; r < 2; r++) {
+        const a = pbase + r * 2;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
 export function makeGrassMaterial(colors) {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -229,6 +300,9 @@ export function makeGrassMaterial(colors) {
       uDebugLod: { value: 0 },
       uLodTint: { value: new THREE.Color(1, 1, 1) },
       uChunkCentre: { value: new THREE.Vector2() },
+      uHeightScale: { value: 1.0 },
+      uHue: { value: 0.0 },
+      uSatMul: { value: 1.0 },
       uBacklight: { value: 1.0 },
       uSat: { value: 1.10 },
       uRampA: { value: 0.0 },

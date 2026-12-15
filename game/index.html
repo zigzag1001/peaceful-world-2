@@ -84,6 +84,47 @@
   }
   #enter.show { opacity: 1; }
   #enter:hover { background: rgba(255, 240, 220, 0.14); border-color: rgba(255, 238, 214, 0.5); }
+  #seasonLink {
+    margin-top: 1.5em; padding-bottom: 2px;
+    font-size: 12px; letter-spacing: 0.08em;
+    color: rgba(255, 238, 214, 0.58); text-decoration: none;
+    border-bottom: 1px solid rgba(255, 238, 214, 0.24);
+    cursor: pointer; transition: color 0.3s, border-color 0.3s;
+  }
+  #seasonLink:hover { color: #fff3e2; border-color: rgba(255, 238, 214, 0.6); }
+
+  /* winter level theme */
+  body.winter { --ink: #e9efff; --ink-dim: rgba(232, 240, 255, 0.72); --warm: #ffd4b8; }
+  body.winter #loader::before {
+    background-image: url(assets/ui/loading-winter.jpg);
+    filter: blur(9px) saturate(1.04) brightness(0.90);
+  }
+  body.winter #loader::after {
+    background:
+      radial-gradient(120% 90% at 50% 108%,
+        rgba(255, 186, 170, 0.10) 0%,
+        rgba(128, 96, 150, 0.22) 34%,
+        rgba(28, 34, 72, 0.52) 74%,
+        rgba(10, 14, 34, 0.72) 100%);
+  }
+  body.winter #loader h1 {
+    color: #eef1ff; text-shadow: 0 2px 40px rgba(255, 176, 162, 0.40), 0 0 60px rgba(104, 128, 220, 0.35);
+  }
+  body.winter #loader .sub { color: rgba(235, 240, 255, 0.82); }
+  body.winter #enter {
+    border-color: rgba(220, 232, 255, 0.24);
+    background: rgba(220, 232, 255, 0.07);
+    color: #f2f5ff;
+  }
+  body.winter #enter:hover { background: rgba(220, 232, 255, 0.15); border-color: rgba(228, 238, 255, 0.55); }
+  body.winter #pause {
+    background: radial-gradient(120% 100% at 50% 0%, rgba(42, 52, 92, 0.55), rgba(10, 14, 34, 0.80));
+  }
+  body.winter .panel {
+    background: linear-gradient(180deg, rgba(42, 50, 86, 0.9), rgba(17, 22, 46, 0.94));
+    border-color: rgba(210, 224, 255, 0.16);
+  }
+  body.winter #note { color: rgba(238, 242, 255, 0.94); }
 
   /* ---------------------------------------------------------- hud */
   .hud {
@@ -126,6 +167,8 @@
     z-index: 9; pointer-events: none; opacity: 0; transition: opacity 0.7s;
   }
   #crosshair.show { opacity: 1; }
+  /* review/screenshot mode: ?nogui */
+  .nogui .hud, .nogui #crosshair { display: none !important; }
 
   #pause {
     position: fixed; inset: 0; z-index: 20; display: none;
@@ -170,6 +213,8 @@
   .tabs button:hover { color: #fff2dd; }
   .tabs button.on { background: rgba(255, 216, 170, 0.16); color: #fff3e2; }
   .tabbody { min-height: 188px; }
+  #snowOptions .section-title { margin-top: 12px; }
+  .tabbody[data-body="vegetation"] .srow > label { width: 84px; }
   .section { margin-bottom: 13px; }
   .section-title {
     font-size: 9px; letter-spacing: 0.4em; text-transform: uppercase;
@@ -348,13 +393,14 @@
 <div id="pause">
   <div class="panel">
     <div class="panel-head">
-      <h2>the field waits</h2>
-      <p>an evening in the wheat</p>
+      <h2 id="panelTitle">the field waits</h2>
+      <p id="panelSub">an evening in the wheat</p>
     </div>
 
     <div class="tabs" id="tabs">
       <button data-tab="controls" class="on">controls</button>
-      <button data-tab="field">the field</button>
+      <button data-tab="vegetation">vegetation</button>
+      <button data-tab="field" id="tabField">the field</button>
       <button data-tab="graphics">graphics</button>
     </div>
 
@@ -372,7 +418,44 @@
       </div>
     </div>
 
+    <div class="tabbody" data-body="vegetation" hidden>
+      <div class="srow">
+        <label for="setWheat" id="wheatFieldLabel">wheat</label>
+        <input id="setWheat" type="range" min="0" max="100" value="100" step="1" />
+        <span class="hintv" id="wheatLabel">&times;2.6</span>
+      </div>
+      <div class="srow">
+        <label for="setVegHeight">height</label>
+        <input id="setVegHeight" type="range" min="50" max="150" value="100" step="1" />
+        <span class="hintv" id="vegHeightLabel">100%</span>
+      </div>
+      <div class="srow">
+        <label for="setVegHue">hue</label>
+        <input id="setVegHue" type="range" min="-180" max="180" value="0" step="1" />
+        <span class="hintv" id="vegHueLabel">0 deg</span>
+      </div>
+      <div class="srow">
+        <label for="setVegSat">saturation</label>
+        <input id="setVegSat" type="range" min="0" max="200" value="100" step="1" />
+        <span class="hintv" id="vegSatLabel">100%</span>
+      </div>
+      <div class="srow">
+        <label for="setBloomAmt">blooms</label>
+        <input id="setBloomAmt" type="range" min="0" max="100" value="50" step="1" />
+        <span class="hintv" id="bloomAmtLabel">&times;1.0</span>
+      </div>
+      <button id="resetVeg" class="mini">reset vegetation</button>
+    </div>
+
     <div class="tabbody" data-body="field" hidden>
+      <div class="srow">
+        <label>season</label>
+        <div class="seg" id="setSeason">
+          <button data-v="summer" class="on">summer</button>
+          <button data-v="winter">winter</button>
+        </div>
+      </div>
+
       <div class="srow">
         <label>paint</label>
         <div class="seg" id="setPaint">
@@ -402,6 +485,36 @@
         <span class="hintv" id="lookLabel">1.0x</span>
       </div>
 
+      <div id="snowOptions" hidden>
+        <div class="section-title">falling snow</div>
+        <div class="srow">
+          <label for="setSnowAmt">amount</label>
+          <input id="setSnowAmt" type="range" min="0" max="500" value="500" step="1" />
+          <span class="hintv" id="snowAmtLabel">500%</span>
+        </div>
+        <div class="srow">
+          <label for="setSnowSize">size</label>
+          <input id="setSnowSize" type="range" min="50" max="500" value="500" step="1" />
+          <span class="hintv" id="snowSizeLabel">500%</span>
+        </div>
+        <div class="srow">
+          <label for="setSnowSpeed">speed</label>
+          <input id="setSnowSpeed" type="range" min="0" max="500" value="70" step="1" />
+          <span class="hintv" id="snowSpeedLabel">70%</span>
+        </div>
+        <div class="srow">
+          <label for="setSnowSpark">sparkles</label>
+          <input id="setSnowSpark" type="range" min="0" max="500" value="100" step="1" />
+          <span class="hintv" id="snowSparkLabel">100%</span>
+        </div>
+        <div class="srow">
+          <label for="setSnowSound">sound</label>
+          <input id="setSnowSound" type="range" min="0" max="500" value="100" step="1" />
+          <span class="hintv" id="snowSoundLabel">100%</span>
+        </div>
+
+      </div>
+
       <button id="birdNow" class="mini">send a flock now</button>
     </div>
 
@@ -423,12 +536,6 @@
           <button data-v="0.75" class="on">75%</button>
           <button data-v="0.5">50%</button>
         </div>
-      </div>
-
-      <div class="srow">
-        <label for="setWheat">wheat</label>
-        <input id="setWheat" type="range" min="0" max="100" value="100" step="1" />
-        <span class="hintv" id="wheatLabel">&times;2.6</span>
       </div>
 
       <div class="srow">
@@ -473,7 +580,7 @@
     </div>
 
     <button id="resume">return to the field</button>
-    <div class="foot">whatever you set here, the field keeps it</div>
+    <div class="foot" id="foot">whatever you set here, the field keeps it</div>
     <div class="repo"><a href="https://github.com/zigzag1001/peaceful-world-2"
       target="_blank" rel="noopener">source on github</a></div>
   </div>
@@ -481,10 +588,11 @@
 
 <div id="loader">
   <h1>peaceful world</h1>
-  <div class="sub">an evening in the wheat</div>
+  <div class="sub" id="loaderSub">an evening in the wheat</div>
   <div id="bar"><i></i></div>
   <div id="status">growing the field</div>
   <button id="enter">enter</button>
+  <a id="seasonLink" href="?level=winter">winter in the snow</a>
 </div>
 
 <script type="importmap">

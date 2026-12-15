@@ -1,16 +1,19 @@
 // Assembles the static world: terrain, landmark props, trees, houses.
 import * as THREE from 'three';
 import { createTerrain, createGroundShadow } from './terrain.js';
-import { LANDMARKS, terrainHeight, pathSamples } from './world.js';
+import { LANDMARKS, EXTRA_STRUCTURES, terrainHeight, pathSamples } from './world.js';
 import { makeRng } from './util.js';
 import {
   makeTree, makeFence, makeWindmill, makeSilo, makeBench, makeHayBale,
   scatterTrees, propMaterial,
 } from './props.js';
-import { loadHouses, makeGlow } from './houses.js';
+import { loadHouses, loadExtraStructures, makeGlow } from './houses.js';
 import { createPathMesh } from './pathMesh.js';
+import { IS_WINTER } from './level.js';
+import { buildWinterWorld } from './winterScene.js';
 
 export async function buildWorld(scene, onProgress) {
+  if (IS_WINTER) return buildWinterWorld(scene, onProgress);
   const rng = makeRng(20260712);
   const colliders = [];
   const lamps = [];
@@ -109,6 +112,7 @@ export async function buildWorld(scene, onProgress) {
     { x: LANDMARKS.lodge.x, z: LANDMARKS.lodge.z, r: 16 },
     { x: LANDMARKS.windmill.x, z: LANDMARKS.windmill.z, r: 14 },
     { x: LANDMARKS.silo.x, z: LANDMARKS.silo.z, r: 13 },
+    ...EXTRA_STRUCTURES.map((s) => ({ x: s.x, z: s.z, r: s.r + 4 })),
   ];
   const scattered = scatterTrees(rng, 54, { avoid, maxRadius: 185, minScale: 0.8, scaleRange: 1.15 });
   scene.add(scattered.group);
@@ -126,13 +130,19 @@ export async function buildWorld(scene, onProgress) {
 
   // ---------------------------------------------------------------- houses
   report(0.5);
-  const houses = await loadHouses(scene, LANDMARKS, (f) => report(0.5 + f * 0.35));
+  const houses = await loadHouses(scene, LANDMARKS, (f) => report(0.5 + f * 0.3));
   colliders.push(...houses.colliders);
   lamps.push(...houses.lamps);
 
+  // extra summer structures: the log cabin and the ridge gazebo
+  report(0.8);
+  const extras = await loadExtraStructures(scene, EXTRA_STRUCTURES, (f) => report(0.8 + f * 0.17));
+  colliders.push(...extras.colliders);
+  lamps.push(...extras.lamps);
+
   report(1);
   return {
-    terrain, colliders, lamps, windmill: wm, houses,
+    terrain, colliders, lamps, windmill: wm, houses, extras,
     treePos: new THREE.Vector3(tx, 0, tz),
   };
 }

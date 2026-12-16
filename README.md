@@ -2,6 +2,9 @@
 
 A quiet first-person browser game about walking through a wheat field at sunset, with a snowy winter level to explore. It is built with three.js and has no build step.
 
+<img width="1000" height="563" alt="image" src="https://github.com/user-attachments/assets/3e3c1e26-690b-40e3-af40-40dc422b7fce" />
+
+
 ## Run it
 
 Serve the game folder with any static web server, then open the address in a modern browser:

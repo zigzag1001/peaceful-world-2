@@ -37,7 +37,7 @@ committed as the baseline.
 |---|---|---|
 | Look | Loading screen | The spawn view itself, blurred behind the title and progress bar. |
 | Look | Pixel type | A blackletter pixel face carrying every piece of UI text. |
-| World | Slow LOD fade | Chunks grow out of the ground and cross-dissolve when their detail level changes, so wheat never pops in. |
+| World | Slow LOD fade | Chunks cross-fade by opacity when their detail level changes, so wheat never pops in. |
 | World | Fireflies, retuned | More of them, larger and brighter, so the hollow reads as a drift of lights rather than a few stray sparks. |
 | World | Windmill placed | The windmill stands beside the footpath instead of on top of it. |
 | Look | Round stars | The night sky draws points instead of stretched dashes, and stays round when you look straight up. |
@@ -65,7 +65,9 @@ committed as the baseline.
 | Look | Spindrift and chimney smoke | A terrain-hugging translucent sheet streams low snow wisps downwind across the fields, and soft smoke drifts from the lit house chimneys, both driven by the current wind. |
 | Docs | Future feature ideas | Remaining winter ideas (tracks, boulders and stone walls, frozen creek, gusting dust, perched birds, low mist) are saved in `FUTURE_IDEAS.md`. |
 | Look | Blowing-snow tuning | The low spindrift sheet runs at a fixed 29 % amount and 40 % speed (size 100 %); its settings UI is not shown. |
-| Analytics | Umami event tracking | Umami pageviews cover both seasons, and custom events record entering the game, switching seasons, discovering landmarks and completing the set, wandering, changing the paint filter or sound, resetting vegetation and calling a bird flock. An optional `?ref=` or `?utm_source=` argument on the shared link is carried across season switches and attached to every event as `ref` for link-source attribution. Tracking is best-effort and never blocks or breaks play. |
+| Analytics | Umami event tracking | Umami pageviews cover both seasons, and custom events record entering the game, switching seasons, discovering landmarks and completing the set, wandering, changing the paint filter or sound, resetting vegetation and calling a bird flock. Each backing-music track that starts playing sends its own `play-music-track` event. An optional `?ref=` or `?utm_source=` argument on the shared link is carried across season switches and attached to every event as `ref` for link-source attribution. Tracking is best-effort and never blocks or breaks play. |
+| World | Opacity LOD blend | Streaming vegetation now hands over between detail levels with an opacity blend (five seconds by default), while the old rise-and-sink animation remains available as **rise / fall** under the graphics settings. Already-running handovers keep their original style when the setting changes. |
+| Interface | LOD transition time | A **lod time** slider under the graphics settings sets how long LOD handovers take, from 0.1 to 10 seconds (5.0 seconds by default). Each arrival and departure keeps the duration it began with when the slider moves. |
 
 ## Corrections made along the way
 
@@ -80,3 +82,6 @@ frame looked:
 - the nearest flower detail boundary sat close enough that flowers visibly re-seeded as you approached.
 - the skybox seam came from non-periodic azimuth terms in the aurora and the old star grid's `atan` branch cut; stars now use a 3D direction hash and aurora terms are periodic;
 - the frozen pond's triangle fan was wound downward, so the ice was back-face culled until its winding was reversed.
+- outgoing streaming chunks were cut off when their centre left the outer ring even though a near corner could still be visible; they now finish as dying chunks, fading or sinking out like a rebuilt chunk;
+- changing the LOD handover style used to reshape transitions already in flight, and teleport priming left old-location chunks in the scene as stale ghosts; handover style now travels with each mesh, and teleporting clears the old field completely.
+- an opacity-fading chunk kept writing depth all the way to zero and was drawn before the incoming chunk, leaving a dark shadow over the new LOD until the old mesh was removed; fading layers are now drawn strongest first so the clearer surface leads and the weaker one only overlays where it is nearer.

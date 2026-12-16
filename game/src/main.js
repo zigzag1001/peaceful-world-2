@@ -213,6 +213,8 @@ async function boot() {
     flowers = createFlowerField(scene);
     fieldList = [wheat, flowers, ...createVergeFields(scene), createRoadsideWheat(scene), createFieldFlowers(scene)];
   }
+  applyLodSwap();
+  applyLodTime();
   // build the field at the default wheat amount straight away, before priming
   {
     const wt = wheatTuning(wheatValue);
@@ -327,6 +329,9 @@ const resSeg = $('setRes');
 const wheatSlider = $('setWheat');
 const wheatLabel = $('wheatLabel');
 const bloomSeg = $('setBloom');
+const lodSwapSeg = $('setLodSwap');
+const lodTimeSlider = $('setLodTime');
+const lodTimeLabel = $('lodTimeLabel');
 const lightSlider = $('setLight');
 const lookSlider = $('setLook');
 const lightLabel = $('lightLabel');
@@ -355,6 +360,8 @@ const snowSoundLabel = $('snowSoundLabel');
 const veg = { height: 100, hue: 0, sat: DEFAULT_VEG_SAT };
 let bloomValue = 50;
 let appliedBloom = 50;
+let lodSwapMode = 'opacity';
+let lodSwapTime = 5.0;
 const snowOpts = { amount: 500, size: 500, speed: 70, sparkle: 100, sound: 100 };
 
 function markSeg(seg, value) {
@@ -411,6 +418,9 @@ function openPauseUI() {
   markSeg(aaSeg, String(post.samples));
   markSeg(fpsSeg, showFps ? 'on' : 'off');
   markSeg(coordsSeg, showCoords ? 'on' : 'off');
+  markSeg(lodSwapSeg, lodSwapMode);
+  lodTimeSlider.value = lodSwapTime;
+  lodTimeLabel.textContent = `${lodSwapTime.toFixed(1)}s`;
   wheatSlider.value = wheatValue;
   wheatLabel.textContent = wheatText(wheatTuning(wheatValue));
   markSeg(bloomSeg, post.compMat.uniforms.uBloom.value > 0.01 ? 'on' : 'off');
@@ -623,6 +633,29 @@ bloomSeg.addEventListener('click', (e) => {
   const on = b.dataset.v === 'on';
   post.compMat.uniforms.uBloom.value = on ? 0.30 : 0.0;
   markSeg(bloomSeg, on ? 'on' : 'off');
+});
+
+function applyLodSwap() {
+  markSeg(lodSwapSeg, lodSwapMode);
+  for (const f of fieldList) if (f && f.setSwapMode) f.setSwapMode(lodSwapMode);
+}
+
+lodSwapSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  lodSwapMode = b.dataset.v;
+  applyLodSwap();
+});
+
+function applyLodTime() {
+  lodTimeSlider.value = lodSwapTime;
+  lodTimeLabel.textContent = `${lodSwapTime.toFixed(1)}s`;
+  for (const f of fieldList) if (f && f.setFadeDuration) f.setFadeDuration(lodSwapTime);
+}
+
+lodTimeSlider.addEventListener('input', () => {
+  lodSwapTime = parseFloat(lodTimeSlider.value);
+  applyLodTime();
 });
 
 // send a flock on demand

@@ -20,6 +20,12 @@ function chunkSeed(cx, cz) {
   return ((cx * 73856093) ^ (cz * 19349663)) >>> 0;
 }
 
+// same curve as GLSL smoothstep(0, 1, x), used to sort opacity layers
+function smooth01(x) {
+  x = Math.max(0, Math.min(1, x));
+  return x * x * (3 - 2 * x);
+}
+
 export class StreamingField {
   constructor(scene, opts) {
     this.scene = scene;
@@ -33,18 +39,29 @@ export class StreamingField {
     this.fadeOut = opts.fadeOut ?? 0.96;   // ... and where it is fully sunk
     this.fadeStart = opts.fadeStart ?? this.maxRadius * this.fadeIn;
     this.fadeEnd = opts.fadeEnd ?? this.maxRadius * this.fadeOut;
-    this.fadeDur = opts.fadeDur ?? 5.0;    // seconds for a chunk to rise in / dissolve out
+    this.fadeDur = opts.fadeDur ?? 5.0;    // seconds for a chunk to fade in / out
     this.chunks = new Map();
-    this.dying = [];      // chunks dissolving out after a LOD swap
+    this.dying = [];      // chunks fading out after a LOD swap
     this.pending = new Set();   // keys already queued, so one chunk is never queued twice
     this.lodMargin = opts.lodMargin ?? 4;   // metres of hysteresis on LOD boundaries
     this.now = 0;
     this.debugLod = false;    // paint each chunk by LOD ring
     this.queue = [];
     this.lastScan = -1;
+    this.opacitySwap = (opts.swap ?? 'opacity') !== 'rise';
+    // Opaque chunks stay in the opaque pass. Only chunks mid-swap borrow this
+    // transparent variant, which shares the main material's uniforms so wind,
+    // colour and time stay in sync across both. Depth writing stays on so the
+    // nearest blade wins over the darker blades behind it, as in the opaque pass.
+    this.fadeMaterial = this.material.clone();
+    this.fadeMaterial.uniforms = this.material.uniforms;
+    this.fadeMaterial.transparent = true;
+    this.fadeMaterial.depthWrite = true;
     this.material.uniforms.uFadeStart.value = this.fadeStart;
     this.material.uniforms.uFadeEnd.value = this.fadeEnd;
-    this.material.uniforms.uChunkFadeDur.value = this.fadeDur;
+    this.material.uniforms.uRiseDur.value = this.fadeDur;
+    this.material.uniforms.uSinkDur.value = this.fadeDur;
+    this.material.uniforms.uOpacitySwap.value = this.opacitySwap ? 1 : 0;
   }
 
   lodFor(dist) {
@@ -97,7 +114,17 @@ export class StreamingField {
     const h = terrainHeight(cxw, czw);
     ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(cxw, h + 0.5, czw), CELL * 1.1);
 
-    const mesh = new THREE.Mesh(ig, this.material);
+    // The style is fixed on the mesh for its lifetime. Changing the setting only
+    // redirects new handovers; anything already rising or fading keeps its shape
+    // and finishes smoothly in the style it started with.
+    const riseDur = this.fadeDur;
+    const fadingIn = this.opacitySwap && this.now - bornAt < riseDur;
+    const mesh = new THREE.Mesh(ig, fadingIn ? this.fadeMaterial : this.material);
+    mesh.userData.opacitySwap = this.opacitySwap;
+    // arrival and departure durations are independent: a later change to the
+    // setting retimes future handovers without rescaling one already in flight
+    mesh.userData.riseDur = riseDur;
+    mesh.userData.dieDur = riseDur;
     mesh.name = `field_${cx}_${cz}`;
     mesh.frustumCulled = true;
     mesh.matrixAutoUpdate = false;
@@ -107,6 +134,9 @@ export class StreamingField {
     const tint = LOD_TINTS[Math.min(lod, LOD_TINTS.length - 1)];
     mesh.onBeforeRender = (renderer, scene, camera, geometry, material) => {
       material.uniforms.uDieAt.value = mesh.userData.dieAt ?? -1;
+      material.uniforms.uRiseDur.value = mesh.userData.riseDur;
+      material.uniforms.uSinkDur.value = mesh.userData.dieDur;
+      material.uniforms.uOpacitySwap.value = mesh.userData.opacitySwap ? 1 : 0;
       material.uniforms.uDebugLod.value = this.debugLod ? 1 : 0;
       if (this.debugLod) {
         material.uniforms.uLodTint.value.copy(tint);
@@ -119,22 +149,48 @@ export class StreamingField {
     };
     this.scene.add(mesh);
 
-    return { mesh, lod, count };
+    return { mesh, lod, count, bornAt, riseDur };
   }
 
   removeChunk(key, dissolve = false) {
     const c = this.chunks.get(key);
     if (!c) return;
     if (dissolve) {
-      // keep it on screen and let the shader sink it back into the ground
+      // keep it on screen and let the shader fade it out
       c.mesh.userData.dieAt = this.now;
-      this.dying.push({ mesh: c.mesh, at: this.now });
+      c.mesh.userData.dieDur = this.fadeDur;
+      // A settled chunk starts the outgoing half in the current style. A chunk
+      // still rising from an earlier handover keeps that handover's style so
+      // changing the setting mid-rise doesn't pop it to the other animation.
+      if (this.now >= c.bornAt + c.riseDur) {
+        c.mesh.userData.opacitySwap = this.opacitySwap;
+        c.mesh.material = this.opacitySwap ? this.fadeMaterial : this.material;
+        c.mesh.renderOrder = this.opacitySwap ? -1 : 0;
+      }
+      this.dying.push({ mesh: c.mesh, at: this.now, dur: this.fadeDur });
     } else {
       this.scene.remove(c.mesh);
       c.mesh.geometry.dispose();   // base geometry attributes are shared, kept alive
     }
     this.chunks.delete(key);
     this.instances -= c.count;
+  }
+
+  /** 'opacity' crossfades old and new chunks; 'rise' is the original ground roll */
+  setSwapMode(mode) {
+    this.opacitySwap = mode !== 'rise';
+    // Default for the next upload; each mesh still writes its own fixed style
+    // from onBeforeRender, so handovers already underway are unaffected.
+    this.material.uniforms.uOpacitySwap.value = this.opacitySwap ? 1 : 0;
+  }
+
+  /** seconds for future handovers; ones already on screen keep their original duration */
+  setFadeDuration(seconds) {
+    const dur = Number(seconds);
+    if (!Number.isFinite(dur)) return;
+    this.fadeDur = Math.max(0.05, dur);
+    this.material.uniforms.uRiseDur.value = this.fadeDur;
+    this.material.uniforms.uSinkDur.value = this.fadeDur;
   }
 
   /** the ring a chunk should sit in, with hysteresis so it does not flip at a boundary */
@@ -166,7 +222,10 @@ export class StreamingField {
         const existing = this.chunks.get(key);
         const lod = this.lodForChunk(d, existing ? existing.lod : -1);
         if (lod < 0) {
-          if (existing) this.removeChunk(key);
+          // Don't cut an outgoing chunk off: the radial edge fade is per vertex,
+          // so a chunk's near corner can still be above ground when its centre
+          // leaves the ring. Let it finish sinking/fading as a dying chunk.
+          if (existing) this.removeChunk(key, true);
           continue;
         }
         seen.add(key);
@@ -206,6 +265,18 @@ export class StreamingField {
 
   // build everything around a position, synchronously (loading screen)
   prime(px, pz, onProgress) {
+    // A teleport jumps the whole window. Anything left from the old location
+    // (including overlap left visible by a previous prime) would otherwise
+    // linger underground and re-emerge as a stale, wrong-ring ghost when the
+    // walker comes back towards it.
+    for (const key of [...this.chunks.keys()]) this.removeChunk(key);
+    for (const d of this.dying) {
+      this.scene.remove(d.mesh);
+      d.mesh.geometry.dispose();
+    }
+    this.dying.length = 0;
+    this.queue.length = 0;
+    this.pending.clear();
     this.scan(px, pz);
     const total = this.queue.length;
     let done = 0;
@@ -243,6 +314,27 @@ export class StreamingField {
     this.lastX = player.x;
     this.lastZ = player.z;
     this.now = time;
+    // Once a chunk that started as an opacity fade has finished arriving it can
+    // return to the opaque pass, even if the setting has since moved to rise/fall.
+    for (const c of this.chunks.values()) {
+      if (c.mesh.material !== this.fadeMaterial) continue;
+      if (time >= c.bornAt + c.riseDur) {
+        c.mesh.material = this.material;
+        c.mesh.renderOrder = 0;
+      } else {
+        // Draw the more opaque layer first so its depth carries the solid
+        // silhouette. The weaker layer goes on top only where it is in front.
+        // Otherwise a nearly transparent dying chunk still writes depth over
+        // the incoming one, leaving a dark ghost until the old mesh is removed.
+        const strength = smooth01((time - c.bornAt) / Math.max(c.riseDur, 0.001));
+        c.mesh.renderOrder = -strength;
+      }
+    }
+    for (const d of this.dying) {
+      if (d.mesh.material !== this.fadeMaterial) continue;
+      const faded = smooth01((time - d.at) / Math.max(d.dur, 0.001));
+      d.mesh.renderOrder = -(1 - faded);
+    }
     const u = this.material.uniforms;
     u.uTime.value = time;
     u.uPlayer.value.set(player.x, player.z);
@@ -252,7 +344,7 @@ export class StreamingField {
     if (this.dying.length) {
       const keep = [];
       for (const d of this.dying) {
-        if (time > d.at + this.fadeDur) {
+        if (time > d.at + d.dur) {
           this.scene.remove(d.mesh);
           d.mesh.geometry.dispose();
         } else {

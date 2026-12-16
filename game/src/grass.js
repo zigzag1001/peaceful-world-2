@@ -21,8 +21,10 @@ uniform float uWindStrength;
 uniform vec3 uSunDir;
 uniform float uFadeStart, uFadeEnd;
 uniform float uFogDensity;
-uniform float uChunkFadeDur;
+uniform float uRiseDur;
+uniform float uSinkDur;
 uniform float uDieAt;
+uniform float uOpacitySwap;
 uniform vec2 uChunkCentre;
 
 varying vec3 vColor;
@@ -31,6 +33,7 @@ varying float vFog;
 varying vec3 vViewDir;
 varying vec3 vNormalW;
 varying float vEdge;
+varying float vOpacity;
 
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
@@ -61,17 +64,25 @@ void main() {
   world.xz += pushDir * push * h * aHeight;
   world.y -= bend * 0.09 * aHeight;
 
-  // fade the very edge of the streaming field into the ground, and roll each
-  // chunk up out of it over uChunkFadeDur so a chunk never appears at once
+  // fade the very edge of the streaming field into the ground. A chunk arriving
+  // or leaving a LOD swap is hidden by opacity by default; the optional legacy
+  // mode uses the same vertical roll for that handover too.
   float distCam = distance(world, cameraPosition);
-  float fade = 1.0 - smoothstep(uFadeStart, uFadeEnd, distCam);
-  float rise = smoothstep(0.0, 1.0, clamp((uTime - aBorn) / max(uChunkFadeDur, 0.001), 0.0, 1.0));
+  float edge = 1.0 - smoothstep(uFadeStart, uFadeEnd, distCam);
+  float rise = smoothstep(0.0, 1.0, clamp((uTime - aBorn) / max(uRiseDur, 0.001), 0.0, 1.0));
   float sink = uDieAt < 0.0 ? 1.0
-             : 1.0 - smoothstep(0.0, 1.0, clamp((uTime - uDieAt) / max(uChunkFadeDur, 0.001), 0.0, 1.0));
-  fade *= rise * sink;
+             : 1.0 - smoothstep(0.0, 1.0, clamp((uTime - uDieAt) / max(uSinkDur, 0.001), 0.0, 1.0));
+  float opacity = 1.0;
+  float fade = edge;
+  if (uOpacitySwap > 0.5) {
+    opacity = rise * sink;
+  } else {
+    fade *= rise * sink;
+  }
   world.y = mix(aPos.y - 0.12, world.y, fade);
 
   vH = h;
+  vOpacity = opacity;
   vColor = aTint;
   // how close this blade is to the edge of its own chunk (debug grid)
   vec2 fromCentre = abs(aPos.xz - uChunkCentre);
@@ -104,6 +115,7 @@ varying float vFog;
 varying vec3 vViewDir;
 varying vec3 vNormalW;
 varying float vEdge;
+varying float vOpacity;
 
 vec3 hueShift(vec3 color, float angle) {
   const vec3 k = vec3(0.57735);
@@ -150,7 +162,7 @@ void main() {
     col += vec3(0.9, 0.85, 0.75) * vEdge;
   }
 
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, vOpacity);
 }
 `;
 
@@ -295,8 +307,10 @@ export function makeGrassMaterial(colors) {
       uFogDensity: { value: 0.0042 },
       uFadeStart: { value: 96 },
       uFadeEnd: { value: 120 },
-      uChunkFadeDur: { value: 0.55 },
+      uRiseDur: { value: 0.55 },
+      uSinkDur: { value: 0.55 },
       uDieAt: { value: -1 },
+      uOpacitySwap: { value: 0 },
       uDebugLod: { value: 0 },
       uLodTint: { value: new THREE.Color(1, 1, 1) },
       uChunkCentre: { value: new THREE.Vector2() },

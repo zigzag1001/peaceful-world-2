@@ -64,10 +64,13 @@ to 5× fall speed, sparkle brightness up to 5×, and the hush volume up to 5×.
 Winter defaults are **amount 500 %, size 500 %, speed 70 %**, sparkles 100 %
 and sound 100 %. The low blowing-snow spindrift is tuned at a fixed amount of
 **29 %** and speed of **40 %** (size 100 %); it has no settings UI.
-**graphics** — anti-aliasing, render resolution, bloom, fullscreen,
-toggles for the fps / coordinate readouts, and a **lod** toggle that paints each
-streaming chunk by its LOD ring (green / amber / pink) with a glowing 14 m grid
-and a HUD line of ring counts, queue length and chunks mid-dissolve.
+**graphics** — anti-aliasing, render resolution, bloom, fullscreen, a **lod
+swap** choice between **opacity** (the default) and **rise / fall** (the original
+growth/sink handover), a **lod time** slider from 0.1 to 10 s (default 5.0 s)
+for how long a handover takes, toggles for the fps / coordinate readouts, and a
+**lod** toggle that paints each streaming chunk by its LOD ring (green / amber /
+pink) with a glowing 14 m grid and a HUD line of ring counts, queue length and
+chunks mid-handover.
 
 In the winter level, the density slider is relabelled **grass** and controls the
 sparse dry stalks poking through the snow (default ×0.5, slider 28); the season row in
@@ -118,6 +121,7 @@ builds the link — for example `discord`, `newsletter`, `github` or
 | `switch-season` | The loading-screen link or pause-menu season switch reloads into the other level | `from`, `to` (`summer` / `winter`), `source` (`loading-screen` / `pause-menu`) |
 | `discover-landmark` | A landmark is found for the first time on this visit | `landmark` (`tree`, `cottage`, `hall`, `lodge`, `windmill`, `silo`, `hollow`, `ridge`), `season`, `count`, `total` |
 | `complete-landmarks` | The eighth and final landmark is found | `season` |
+| `play-music-track` | A backing track starts playing — the first of the visit and every later track, including repeats of the playlist | `track` (its `name` from `tracks.json`, or the file path if unnamed), `file` (its `file` path), `season` |
 | `wander` | `R` teleports the walker somewhere else | `season` |
 | `change-paint-filter` | `P` cycles the filter, or a different style is chosen in the menu | `style` (`painterly` / `soft` / `clear`), `source` (`keyboard` / `menu`) |
 | `toggle-sound` | `M` or the menu actually changes the sound state | `enabled` (`true` / `false`), `source` (`keyboard` / `menu`) |
@@ -126,6 +130,10 @@ builds the link — for example `discord`, `newsletter`, `github` or
 
 Every custom event also carries `ref` when the `?ref` or `?utm_source` argument
 is present on the page URL.
+
+`play-music-track` is sent from `Ambience.playBuffer()` at the moment a decoded
+track actually starts, so skipped or failed files don't produce it. The event
+fires again each time the playlist comes round and a track begins anew.
 
 `enter-game` also fires with `via: autostart` for `?start`, `via: menu-link`
 for `?menu=...`, and `via: direct` when the debug handle calls `begin()`, so
@@ -202,13 +210,26 @@ distance to the player. Chunks are generated deterministically from the world
 functions, so walking back rebuilds exactly the same field. Current budget:
 ~120k clumps inside 124 m, three LOD rings (0.36 m / 0.70 m / 1.20 m spacing).
 
-Nothing switches on in one frame: every chunk carries an `aBorn` time and rises
-out of the ground over 5 s (`fadeDur` on the field), and when a chunk is rebuilt
-for a LOD change the old one is kept on screen and sinks back into it over the
-same 5 s, so the two cross-dissolve. Static beds built once (verge tufts,
-roadside drifts) are stamped `aBorn = -1e9` so they are simply grown, and chunks
-primed on the loading screen are stamped the same way — otherwise the whole field
-would start invisible and take 5 s to appear.
+Nothing switches on in one frame. By default a LOD handover is an opacity blend:
+each new chunk carries an `aBorn` time and fades in over the configured **lod
+time** (5 s by default, `fadeDur` on the field), while a rebuilt chunk's old mesh
+is kept on screen and fades out over that configured time. Only chunks in that
+handover use the transparent variant of the grass material; settled chunks
+return to the opaque pass. Fading chunks keep depth writing so each layer shows
+its nearest blades rather than dark interior ones; the more opaque layer is
+drawn first and the weaker layer second, so a nearly transparent outgoing chunk
+cannot leave a depth shadow over the incoming one. Outgoing chunks, including
+ones leaving the outer radius, finish as a fade rather than being cut off. The
+radial edge fade around the streamed field is still a sink into the ground.
+Choosing **rise / fall** in the graphics settings swaps the alpha blend for the
+original behaviour: new chunks rise out of the ground and the old ones sink back
+into it over the same configured time. Style and duration are fixed per handover
+phase, so changing either setting redirects new arrivals and departures
+immediately while anything already rising or fading finishes under its original
+style and duration. Static beds built once (verge tufts, roadside drifts) are
+stamped `aBorn = -1e9` so they are simply grown, and chunks primed on the
+loading screen are stamped the same way — otherwise the whole field would start
+invisible and take the transition time to appear.
 
 **Wind is a vertex shader.** Two travelling sine gusts plus per-blade flutter
 bend each blade by `height^1.7`. The walker pushes the wheat aside with a

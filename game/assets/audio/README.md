@@ -19,8 +19,8 @@ tracks.
 }
 ```
 
-`name` is internal (debugging only); the `file` path is what matters.
-`.mp3`, `.ogg`, `.opus`, `.wav` and `.m4a` all decode.
+`name` is how the track is identified in analytics; `file` is the path that is
+loaded. `.mp3`, `.ogg`, `.opus`, `.wav` and `.m4a` all decode.
 
 ## What happens then
 
@@ -32,6 +32,10 @@ tracks.
   the same order twice.
 - A file that fails to load or decode is skipped silently; if every entry fails,
   music stays off and the field is left to the wind.
+- Every time a track actually starts playing, the game sends an Umami
+  `play-music-track` event carrying its `track` name, `file` and `season`. The
+  event repeats for each track in every pass through the playlist; skipped
+  files never reach playback, so they don't send one.
 
 Nothing loops a single track by design — one track repeating for an hour gets
 tiresome, so the whole list cycles instead.

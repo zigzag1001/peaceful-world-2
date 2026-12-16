@@ -1,6 +1,7 @@
 // Procedural evening ambience: wind, rustling grass, crickets, distant birds.
 // Everything is synthesised in the browser — no audio files.
-import { IS_WINTER } from './level.js';
+import { LEVEL, IS_WINTER } from './level.js';
+import { track } from './analytics.js';
 
 // Seconds of continuous rustling before the ear settles, and the fraction the
 // rustle drops to once it has.
@@ -200,7 +201,7 @@ export class Ambience {
       return this.playNext();
     }
     this.misses = 0;
-    this.playBuffer(buf, entry.name);
+    this.playBuffer(buf, entry.name, entry.file);
   }
 
   _decode(data) {
@@ -230,7 +231,7 @@ export class Ambience {
     }
   }
 
-  playBuffer(buf, name) {
+  playBuffer(buf, name, file = '') {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
@@ -244,10 +245,11 @@ export class Ambience {
     this.musicSource = src;
     this.musicGain = g;
     this.musicBuffer = buf;
-    this.musicName = name || '';
+    this.musicName = name || file || '';
     this.musicEndsAt = t + buf.duration;
     this.musicFading = false;
     this.playing = true;
+    track('play-music-track', { track: this.musicName, file, season: LEVEL });
   }
 
   stopMusic(fade = this.FADE_OUT) {

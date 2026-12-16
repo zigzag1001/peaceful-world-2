@@ -15,7 +15,8 @@ import { Walker } from './player.js';
 import { Ambience } from './audio.js';
 import { createVergeFields, createFieldFlowers, createRoadsideWheat } from './verge.js';
 import { LANDMARKS, terrainHeight, wheatDensity, pathDistance } from './world.js';
-import { IS_WINTER, levelHref } from './level.js';
+import { LEVEL, IS_WINTER, levelHref } from './level.js';
+import { track, trackThenNavigate } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -52,6 +53,17 @@ if (IS_WINTER) {
 const seasonLink = $('seasonLink');
 seasonLink.href = levelHref(IS_WINTER ? 'summer' : 'winter');
 seasonLink.textContent = IS_WINTER ? 'summer in the wheat' : 'winter in the snow';
+let seasonSwitchPending = false;
+seasonLink.addEventListener('click', (e) => {
+  // Modified clicks open a new tab/window; that visit gets its own pageview.
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (seasonSwitchPending) { e.preventDefault(); return; }
+  e.preventDefault();
+  seasonSwitchPending = true;
+  trackThenNavigate('switch-season', {
+    from: LEVEL, to: IS_WINTER ? 'summer' : 'winter', source: 'loading-screen',
+  }, () => { window.location.href = seasonLink.href; });
+});
 
 // per-season option defaults
 const DEFAULT_WHEAT = IS_WINTER ? 28 : 100;      // winter grass sits at x0.5 density
@@ -153,6 +165,10 @@ function checkSpots() {
       showNote(s.text, 9);
       audio.chime(s.key === 'hollow' ? 784 : 660);
       foundEl.textContent = `${found.size} / ${SPOTS.length} found`;
+      track('discover-landmark', {
+        landmark: s.key, season: LEVEL, count: found.size, total: SPOTS.length,
+      });
+      if (found.size === SPOTS.length) track('complete-landmarks', { season: LEVEL });
     }
   }
 }
@@ -253,9 +269,10 @@ let started = false;
 let paused = false;
 let lastLockChange = 0;
 
-function begin() {
+function begin(via = 'direct') {
   if (started) return;
   started = true;
+  track('enter-game', { season: LEVEL, via });
   loader.classList.add('hidden');
   setTimeout(() => { loader.style.display = 'none'; }, 1500);
   audio.start();
@@ -409,14 +426,20 @@ function openPauseUI() {
 paintSeg.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  const before = paintStep;
   applyPaint(PAINT_STEPS.findIndex((s) => s.label === b.dataset.v));
+  if (paintStep !== before) {
+    track('change-paint-filter', { style: PAINT_STEPS[paintStep].label, source: 'menu' });
+  }
 });
 
 soundSeg.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  const before = audio.muted;
   audio.setMuted(b.dataset.v === 'off');
   markSeg(soundSeg, audio.muted ? 'off' : 'on');
+  if (audio.muted !== before) track('toggle-sound', { enabled: !audio.muted, source: 'menu' });
 });
 
 viewSeg.addEventListener('click', (e) => {
@@ -444,7 +467,11 @@ if (seasonSeg) {
     if (!b) return;
     const want = b.dataset.v;
     if ((want === 'winter') === IS_WINTER) return;
-    window.location.href = levelHref(want);
+    if (seasonSwitchPending) return;
+    seasonSwitchPending = true;
+    trackThenNavigate('switch-season', {
+      from: LEVEL, to: want, source: 'pause-menu',
+    }, () => { window.location.href = levelHref(want); });
   });
 }
 
@@ -544,6 +571,7 @@ resetVegBtn.addEventListener('click', () => {
   applyVegetation();
   applyBloom();
   applyWheat();
+  track('reset-vegetation', { season: LEVEL });
 });
 
 // ---------------------------------------------------------------- snow options
@@ -601,6 +629,7 @@ bloomSeg.addEventListener('click', (e) => {
 $('birdNow').addEventListener('click', () => {
   birds.clear();
   birds.spawn();
+  track('send-bird-flock', { season: LEVEL });
 });
 
 // ---------------------------------------------------------------- readouts
@@ -669,7 +698,7 @@ for (const tab of document.querySelectorAll('#tabs button')) {
 $('resume').addEventListener('click', () => setPaused(false));
 pauseEl.addEventListener('click', (e) => { if (e.target === pauseEl) setPaused(false); });
 
-enterBtn.addEventListener('click', begin);
+enterBtn.addEventListener('click', () => begin('enter-button'));
 renderer.domElement.addEventListener('click', () => {
   if (started && !paused && !document.pointerLockElement) renderer.domElement.requestPointerLock?.();
 });
@@ -688,10 +717,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyP') {
     applyPaint(paintStep + 1);
     showNote(`paint / ${PAINT_STEPS[paintStep].label}`, 2.4);
+    track('change-paint-filter', { style: PAINT_STEPS[paintStep].label, source: 'keyboard' });
   }
   if (e.code === 'KeyM') {
     audio.setMuted(!audio.muted);
     showNote(audio.muted ? 'sound / off' : 'sound / on', 2.0);
+    track('toggle-sound', { enabled: !audio.muted, source: 'keyboard' });
   }
   if (e.code === 'KeyR' && started && !paused) randomTeleport();
   if (e.code === 'KeyH') hintEl.classList.toggle('dim');
@@ -719,6 +750,7 @@ function randomTeleport() {
   flowers.prime(x, z);
   if (sedge) sedge.prime(x, z);
   showNote('somewhere else', 2.2);
+  track('wander', { season: LEVEL });
 }
 
 document.addEventListener('pointerlockchange', () => {
@@ -830,9 +862,9 @@ function frame() {
 boot().then(() => {
   clock.start();
   frame();
-  if (AUTOSTART) begin();
+  if (AUTOSTART) begin('autostart');
   if (MENU_TAB) {
-    if (!started) begin();
+    if (!started) begin('menu-link');
     setPaused(true);
     const tb = document.querySelector(`#tabs button[data-tab="${MENU_TAB}"]`);
     if (tb) tb.click();

@@ -65,6 +65,7 @@ committed as the baseline.
 | Look | Spindrift and chimney smoke | A terrain-hugging translucent sheet streams low snow wisps downwind across the fields, and soft smoke drifts from the lit house chimneys, both driven by the current wind. |
 | Docs | Future feature ideas | Remaining winter ideas (tracks, boulders and stone walls, frozen creek, gusting dust, perched birds, low mist) are saved in `FUTURE_IDEAS.md`. |
 | Look | Blowing-snow tuning | The low spindrift sheet runs at a fixed 29 % amount and 40 % speed (size 100 %); its settings UI is not shown. |
+| Analytics | Umami event tracking | Umami pageviews cover both seasons, and custom events record entering the game, switching seasons, discovering landmarks and completing the set, wandering, changing the paint filter or sound, resetting vegetation and calling a bird flock. An optional `?ref=` or `?utm_source=` argument on the shared link is carried across season switches and attached to every event as `ref` for link-source attribution. Tracking is best-effort and never blocks or breaks play. |
 
 ## Corrections made along the way
 

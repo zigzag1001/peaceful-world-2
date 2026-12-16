@@ -90,6 +90,56 @@ you with a line of text if you wander into them.
 
 ---
 
+## Analytics
+
+The game reports to Umami. Pageviews for both seasons are collected
+automatically by the snippet in `index.html`; in-game actions are sent as
+named custom events through `src/analytics.js`.
+
+### Tracking where a shared link was clicked from
+
+Add an argument to the shared link, for example
+`https://your-game-host/?ref=newsletter` (or `?utm_source=newsletter`). The
+value is read when the page loads and added as a `ref` property to every custom
+event, so the Umami events table can be filtered or split by source. If both
+arguments are present `ref` wins; surrounding whitespace is trimmed and the
+value is capped at 80 characters.
+
+The argument survives the loading-screen and pause-menu season switches
+(`?ref=newsletter&level=winter`), and Umami's automatic pageview already records
+the full landing URL, including any query arguments, so no extra event is
+needed for the initial arrival. Values are arbitrary labels chosen by whoever
+builds the link — for example `discord`, `newsletter`, `github` or
+`partner-name` — and are not validated against a fixed list.
+
+| Event | Fired when | Properties |
+|---|---|---|
+| `enter-game` | The player enters a world | `season` (`summer` / `winter`), `via` (`enter-button` / `autostart` / `menu-link` / `direct`) |
+| `switch-season` | The loading-screen link or pause-menu season switch reloads into the other level | `from`, `to` (`summer` / `winter`), `source` (`loading-screen` / `pause-menu`) |
+| `discover-landmark` | A landmark is found for the first time on this visit | `landmark` (`tree`, `cottage`, `hall`, `lodge`, `windmill`, `silo`, `hollow`, `ridge`), `season`, `count`, `total` |
+| `complete-landmarks` | The eighth and final landmark is found | `season` |
+| `wander` | `R` teleports the walker somewhere else | `season` |
+| `change-paint-filter` | `P` cycles the filter, or a different style is chosen in the menu | `style` (`painterly` / `soft` / `clear`), `source` (`keyboard` / `menu`) |
+| `toggle-sound` | `M` or the menu actually changes the sound state | `enabled` (`true` / `false`), `source` (`keyboard` / `menu`) |
+| `reset-vegetation` | **reset vegetation** is clicked | `season` |
+| `send-bird-flock` | **send a flock now** is clicked | `season` |
+
+Every custom event also carries `ref` when the `?ref` or `?utm_source` argument
+is present on the page URL.
+
+`enter-game` also fires with `via: autostart` for `?start`, `via: menu-link`
+for `?menu=...`, and `via: direct` when the debug handle calls `begin()`, so
+automated or deep-linked sessions can be separated from real button clicks.
+Clicking a control that is already selected does not send an event, and slider
+drags, camera motion and pause/resume are left untracked.
+
+The tracker script is deferred and may be blocked by the browser. Tracking is
+best-effort: events raised before it loads wait in a small bounded queue, and a
+missing or failed tracker never throws into the game. Season switches wait
+briefly for the event request, then navigate even if analytics is slow.
+
+---
+
 ## What is in here
 
 ```
@@ -98,6 +148,7 @@ game/
   src/
     main.js           boot, loop, HUD, discovery triggers, adaptive resolution
     level.js          ?level=winter selection and cross-level links
+    analytics.js      Umami custom event helper (queueing, safe failures)
     world.js          terrain height field, footpath, wheat/flower/ripeness masks
     terrain.js        heightfield mesh, painterly vertex colours, procedural ground texture
     pathMesh.js       the footpath ribbon: wheel ruts, gravel, feathered verge
@@ -134,8 +185,8 @@ a lot (light, wheat/snow, trees), re-shoot them: open the game with
 All UI text is **Alagard**, a 13 KB pixel blackletter on an 8 px grid (`assets/fonts/alagard.ttf`).
 Two things it forced:
 
-- **No tracking.** Blackletter falls apart with the arcade letter-spacing the UI
-  used to carry, so every tracked label sits around 0.10–0.14em and the title is
+- **No wide letter-spacing.** Blackletter falls apart with the arcade spacing the
+  UI used to carry, so every label sits around 0.10–0.14em and the title is
   0.015em with lowercase (uppercase blackletter is near-illegible at 12 px).
 - **No punctuation beyond ASCII.** The face has no `·`, `—`, `’`, `…`, so UI copy
   uses `/` — "paint / soft", "mouse: look / shift: run".
